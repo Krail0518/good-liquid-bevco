@@ -285,14 +285,14 @@ POLICY   public.activity_feed | gl viewer no delete | RESTRICTIVE | {authenticat
 POLICY   public.activity_feed | gl viewer no insert | RESTRICTIVE | {authenticated} | INSERT | using=- | check=(NOT gl_is_viewer())
 POLICY   public.activity_feed | gl viewer no update | RESTRICTIVE | {authenticated} | UPDATE | using=(NOT gl_is_viewer()) | check=(NOT gl_is_viewer())
 POLICY   public.agreement_signers | agreement_signers admin all | PERMISSIVE | {authenticated} | ALL | using=(is_gl_staff() AND is_admin_user()) | check=(is_gl_staff() AND is_admin_user())
-POLICY   public.agreement_signers | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.agreement_signers | agreement_signers permitted staff | PERMISSIVE | {authenticated} | ALL | using=(is_gl_staff() AND can_send_agreements()) | check=(is_gl_staff() AND can_send_agreements())
+POLICY   public.agreement_signers | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.agreement_templates | agreement_templates admin all | PERMISSIVE | {authenticated} | ALL | using=(is_gl_staff() AND is_admin_user()) | check=(is_gl_staff() AND is_admin_user())
-POLICY   public.agreement_templates | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.agreement_templates | agreement_templates permitted staff read | PERMISSIVE | {authenticated} | SELECT | using=(is_gl_staff() AND can_send_agreements()) | check=-
+POLICY   public.agreement_templates | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.agreements | agreements admin all | PERMISSIVE | {authenticated} | ALL | using=(is_gl_staff() AND is_admin_user()) | check=(is_gl_staff() AND is_admin_user())
-POLICY   public.agreements | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.agreements | agreements permitted staff | PERMISSIVE | {authenticated} | ALL | using=(is_gl_staff() AND can_send_agreements()) | check=(is_gl_staff() AND can_send_agreements())
+POLICY   public.agreements | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.ai_brief_todos | ai_brief_todos staff all | PERMISSIVE | {authenticated} | ALL | using=is_staff_user() | check=is_staff_user()
 POLICY   public.ai_briefs | ai_briefs staff all | PERMISSIVE | {authenticated} | ALL | using=is_staff_user() | check=is_staff_user()
 POLICY   public.announcements | announcements admin delete | PERMISSIVE | {authenticated} | DELETE | using=((EXISTS ( SELECT 1
