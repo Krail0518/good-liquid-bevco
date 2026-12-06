@@ -2,7 +2,8 @@
 //
 // Two kinds of caller:
 //
-//   STAFF (admin or sales JWT, checked with requireStaff({role:'staff'}) + role test):
+//   STAFF (admin JWT, or a staff JWT with action.agreements.send granted —
+//   see canSendAgreements; mirrors public.can_send_agreements()):
 //     { action:'send',   agreement_id }  create the signer rows (client first,
 //                                         then Good Liquid if a GL signer email
 //                                         is on the agreement) and email the
@@ -453,6 +454,23 @@ async function finalize(sb: ReturnType<typeof db>, agreementId: string): Promise
 }
 
 // ── Handler ────────────────────────────────────────────────────
+// Admin, super user and internal service calls always pass. Any other staff
+// user passes only when "Send NDAs and agreements" (action.agreements.send)
+// is ticked for them in Users & Permissions, falling back to the component's
+// default (off). Mirrors public.can_send_agreements() used by RLS.
+// deno-lint-ignore no-explicit-any
+async function canSendAgreements(sb: any, auth: { isSuper?: boolean; role?: string; userId?: string }): Promise<boolean> {
+  if (auth.isSuper || auth.role === 'admin' || auth.role === 'service') return true;
+  if (!auth.userId) return false;
+  const up = await sb.from('user_permissions').select('granted')
+    .eq('user_id', auth.userId).eq('component_id', 'action.agreements.send').maybeSingle();
+  if (up.error) return false;
+  if (up.data) return up.data.granted === true;
+  const pc = await sb.from('permission_components').select('default_on')
+    .eq('id', 'action.agreements.send').maybeSingle();
+  return !pc.error && pc.data?.default_on === true;
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   const pre = handlePreflight(req);
   if (pre) return pre;
@@ -468,7 +486,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === 'send_packet') {
     const auth = await requireStaff(req, { role: 'staff' });
     if (!auth.ok) return errorResponse(auth.error || 'Forbidden', auth.status);
-    if (!auth.isSuper && auth.role !== 'admin' && auth.role !== 'sales' && auth.role !== 'service') return errorResponse('Forbidden — admin or sales only', 403);
+    if (!(await canSendAgreements(sb, auth))) return errorResponse('Forbidden — ask an admin to turn on "Send NDAs and agreements" for your login', 403);
     const rl = await checkRateLimit('agreement-sign:staff:' + (auth.userId || 'svc'), 30, 300, { onOutage: 'allowance' });
     if (!rl.allowed) return errorResponse(rl.outage ? rateLimitOutageMessage('agreement email') : rateLimitMessage('agreement email'), rl.outage ? 503 : 429);
 
@@ -527,7 +545,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (action === 'send' || action === 'resend') {
     const auth = await requireStaff(req, { role: 'staff' });
     if (!auth.ok) return errorResponse(auth.error || 'Forbidden', auth.status);
-    if (!auth.isSuper && auth.role !== 'admin' && auth.role !== 'sales' && auth.role !== 'service') return errorResponse('Forbidden — admin or sales only', 403);
+    if (!(await canSendAgreements(sb, auth))) return errorResponse('Forbidden — ask an admin to turn on "Send NDAs and agreements" for your login', 403);
     const rl = await checkRateLimit('agreement-sign:staff:' + (auth.userId || 'svc'), 30, 300, { onOutage: 'allowance' });
     if (!rl.allowed) return errorResponse(rl.outage ? rateLimitOutageMessage('agreement email') : rateLimitMessage('agreement email'), rl.outage ? 503 : 429);
 

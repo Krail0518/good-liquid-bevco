@@ -65,8 +65,15 @@
 
   function sb(){ return window.supa || null; }
   function isAdmin(){ return !!(window.currentUser && window.currentUser.role === 'admin'); }
-  // Sales logins can generate and send agreements too; only template editing stays admin.
-  function canUseAgreements(){ var r = window.currentUser && window.currentUser.role; return r === 'admin' || r === 'sales'; }
+  // Admins, plus any staff user with "Send NDAs and agreements" ticked in
+  // Users & Permissions (action.agreements.send, off by default). Template
+  // editing stays admin. The server enforces the same rule (RLS + agreement-sign).
+  function canUseAgreements(){
+    var u = window.currentUser;
+    if(!u || !u.role) return false;
+    if(u.role === 'admin') return true;
+    return typeof window.glCan === 'function' && !!(window.glPermissions && window.glPermissions.loaded) && window.glCan('action.agreements.send') === true;
+  }
   window.glCanUseAgreements = canUseAgreements;
   function notify(title, msg, kind){
     if(typeof window.addNotification === 'function') window.addNotification(title, msg || '', kind || 'info');
@@ -369,7 +376,7 @@
      Generator modal
      ════════════════════════════════════════════════════════════ */
   window.glOpenAgreements = async function glOpenAgreements(opts){
-    if(!canUseAgreements()){ alert('Admin or Sales login required.'); return; }
+    if(!canUseAgreements()){ alert('Ask Mike to turn on "Send NDAs and agreements" for your login.'); return; }
     opts = (opts && typeof opts === 'object' && !(opts instanceof Event)) ? opts : {};
     var ctx = buildContext(opts);
     if(!ctx.clientId && !ctx.dealId){
@@ -700,7 +707,7 @@
   }
 
   window.glOpenInvoiceSignoff = async function glOpenInvoiceSignoff(invNumber){
-    if(!canUseAgreements()){ alert('Admin or Sales login required.'); return; }
+    if(!canUseAgreements()){ alert('Ask Mike to turn on "Send NDAs and agreements" for your login.'); return; }
     if(typeof invNumber !== 'string' || !invNumber) invNumber = window.currentInvId;
     var inv = findInvoice(invNumber);
     if(!inv){ alert('Open the invoice first.'); return; }
