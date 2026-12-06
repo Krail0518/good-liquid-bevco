@@ -2,7 +2,7 @@
 //
 // Two kinds of caller:
 //
-//   STAFF (admin JWT, checked with requireStaff({role:'admin'})):
+//   STAFF (admin or sales JWT, checked with requireStaff({role:'staff'}) + role test):
 //     { action:'send',   agreement_id }  create the signer rows (client first,
 //                                         then Good Liquid if a GL signer email
 //                                         is on the agreement) and email the
@@ -466,8 +466,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // ── Staff actions ──
   if (action === 'send_packet') {
-    const auth = await requireStaff(req, { role: 'admin' });
+    const auth = await requireStaff(req, { role: 'staff' });
     if (!auth.ok) return errorResponse(auth.error || 'Forbidden', auth.status);
+    if (!auth.isSuper && auth.role !== 'admin' && auth.role !== 'sales' && auth.role !== 'service') return errorResponse('Forbidden — admin or sales only', 403);
     const rl = await checkRateLimit('agreement-sign:staff:' + (auth.userId || 'svc'), 30, 300, { onOutage: 'allowance' });
     if (!rl.allowed) return errorResponse(rl.outage ? rateLimitOutageMessage('agreement email') : rateLimitMessage('agreement email'), rl.outage ? 503 : 429);
 
@@ -524,8 +525,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   if (action === 'send' || action === 'resend') {
-    const auth = await requireStaff(req, { role: 'admin' });
+    const auth = await requireStaff(req, { role: 'staff' });
     if (!auth.ok) return errorResponse(auth.error || 'Forbidden', auth.status);
+    if (!auth.isSuper && auth.role !== 'admin' && auth.role !== 'sales' && auth.role !== 'service') return errorResponse('Forbidden — admin or sales only', 403);
     const rl = await checkRateLimit('agreement-sign:staff:' + (auth.userId || 'svc'), 30, 300, { onOutage: 'allowance' });
     if (!rl.allowed) return errorResponse(rl.outage ? rateLimitOutageMessage('agreement email') : rateLimitMessage('agreement email'), rl.outage ? 503 : 429);
 
