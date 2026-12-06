@@ -1116,7 +1116,9 @@
     moreVideos([
       ['explainer-deal-brief.mp4', '🧠 Never Drop a Lead — Brief, Board &amp; Digest'],
       ['explainer-deal-docs.mp4', '📎 Deal Documents &amp; Meeting Notes'],
-      ['explainer-lead-automation.mp4', '🤖 Lead Automations — SLA, Follow-ups &amp; One-Tap Send']
+      ['explainer-lead-automation.mp4', '🤖 Lead Automations — SLA, Follow-ups &amp; One-Tap Send'],
+      ['tutorial-agreements.mp4', '📄 Agreements — Send an NDA for E-Signature', 'Open a saved deal, click 📄 Agreements, pick Mutual NDA, check the fields, and send. You countersign after the client.'],
+      ['tutorial-agreement-signing.mp4', '✍️ What the Client Sees When They Sign']
     ]) + MOCK_PIPELINE +
     '<div style="font-size:11px;color:#9aa7bd;margin-bottom:6px">Numbered callouts on the wireframe above:</div>' +
     bullets([
