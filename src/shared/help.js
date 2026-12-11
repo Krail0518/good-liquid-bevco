@@ -1403,6 +1403,20 @@
       'A month that is not over is never billed, and Good Liquid\'s own packaging is never billed.'
     ]) +
     moreVideos([['tutorial-wh-billing.mp4', '🗓 Warehouse billing — automatic invoices on the 1st', 'The Billing tab, the math on each row, what happens on the 1st, and when to mark a client billed yourself.']]);
+  var SEC_INGREDIENTS =
+    '<div style="font-size:13px;color:#cfd9e6;line-height:1.7;margin:4px 0 6px">Sidebar → <b>Operations → 🫙 Ingredients</b> (admin and sales). ' +
+    'Every box, bag, pail or bottle of ingredient gets its own record and its own <b>QR label</b> (GL-000142), even when several hold the same thing. Verify once at receiving, then scan to find, check and use it.</div>' +
+    bullets([
+      '<b>+ Receive delivery</b> — open the delivery and check it against the packing slip first. Pick the <b>owner</b> (a client, or <b>Good Liquid shared stock</b> such as citric acid used across jobs), the job if it is for one, the ingredient, supplier lot, expiration or retest date, contents (e.g. 2 x 1 kg bottles), quantity and location. Tick the three inspection checks, attach a photo of the supplier label, the packing slip and the COA. <b>Identical containers</b> makes one record and one label per box.',
+      '<b>Labels</b> — saving opens the labels ready to print on the portable label printer (4 x 2 in, or 2.25 x 1.25 in for small bottles). Each shows the QR, the container ID, ingredient, client and job, and the quantity received. Stick it on the outside and keep the supplier label visible. The QR links to the live record, so you never reprint when the quantity or location changes.',
+      '<b>Scanning</b> — on an iPhone or any phone, point the normal camera app at the label and tap the link; on Android Chrome you can also use <b>📷 Scan</b>. Sign in if asked and the record opens. You can also type the container ID in the search box.',
+      '<b>The record</b> — ingredient, client and job, contents, quantity remaining (and how much of it is reserved for jobs), supplier lot, dates, location, status, who received it and when, documents and the full history.',
+      '<b>Every move or withdrawal gets recorded</b> — 📍 Move, ✂ Opened, ➖ Use (for a job or from unreserved stock), 🔢 Count (a reason is required), ✅ Release, ⏸ Hold, ⛔ Reject, 🗑 Discard. These buttons are the only way the quantity, status or location can change, so the QR never points at stale information.',
+      '<b>Received — awaiting release</b> — everything starts on hold. It is on site but cannot be used until someone releases it (COA reviewed, checks complete). Rejected and discarded containers close for good; their job reservations are released.',
+      '<b>Job dashboard</b> — add the ingredients each job needs (quantity and unit) and mark them <b>Needed</b> or <b>Ordered</b> with supplier, PO and expected date. Once stock is reserved for the line the status follows the containers: <b>Partially received</b>, <b>Received — hold</b> (on site, not released), <b>Available</b> (released stock covers the need) or <b>Depleted</b> (all of it used). 🫙 on a line shows what is reserved and what in stock could cover it.',
+      '<b>Shared stock and reservations</b> — 🔖 Reserve for job on a container sets aside an amount for one job line. One bag of citric acid can be reserved across several jobs, but never more than is left in it, so nothing is counted twice. A client\'s own material can only be reserved for that client\'s jobs. Reserved stock is used with ➖ Use against that job; unreserved stock is what is free.',
+      '<b>📍 Locations</b> — the list of shelves, racks, coolers and pallet positions. Add them once; retire one that is no longer used.'
+    ]);
   var SEC_ANNOUNCEMENTS =
     wf(620, 200,
       box(0,0,620,200,'#142238','rgba(255,255,255,.05)') +
@@ -2587,6 +2601,7 @@
     section('help-documents',       '📁 DOCUMENTS',                  SEC_DOCUMENTS) +
     section('help-inventory',       '📦 INVENTORY',                  SEC_INVENTORY) +
     section('help-warehouse',       '🏬 WAREHOUSE STORAGE (CONRI)',  SEC_WAREHOUSE) +
+    section('help-ingredients',     '🫙 INGREDIENTS (RECEIVING & QR)', SEC_INGREDIENTS) +
     section('help-announcements',   '📣 ANNOUNCEMENTS',              SEC_ANNOUNCEMENTS) +
     section('help-customer-requests', '📩 CUSTOMER REQUESTS (INBOX)',  SEC_CUSTOMER_REQUESTS) +
     section('help-customers',       '🌐 CUSTOMER LOGINS (ADMIN)',    SEC_CUSTOMERS) +
@@ -2636,7 +2651,7 @@
     ['help-referrals','🤝 Referrals'],['help-referrers','👤 Referrers'],
     ['help-activity','📡 Activity'],['help-calendar','📅 Calendar'],
     ['help-production','🏭 Production'],['help-tasks','✅ Tasks'],
-    ['help-documents','📁 Documents'],['help-inventory','📦 Inventory'],['help-warehouse','🏬 Warehouse Storage'],
+    ['help-documents','📁 Documents'],['help-inventory','📦 Inventory'],['help-warehouse','🏬 Warehouse Storage'],['help-ingredients','🫙 Ingredients'],
     ['help-announcements','📣 Announcements'],
     ['help-customer-requests','📩 Customer Requests'],['help-customers','🌐 Customer Logins'],
     ['help-users','🔑 Users'],['help-settings','⚙️ Settings'],
@@ -2682,6 +2697,7 @@
     'cpg-expenses':'help-expenses',
     'cpg-recurring':'help-recurring-inv',
     'cpg-warehouse':'help-warehouse',
+    'cpg-ingredients':'help-ingredients',
     'cpg-gmp':'help-daily-gmp',
     'cpg-gmpsched':'help-gmp-schedule',
     'cpg-trace':'help-trace-recall',
