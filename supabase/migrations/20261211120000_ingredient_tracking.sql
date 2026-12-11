@@ -41,10 +41,33 @@
 -- and formulas are blocked from that role by owner decision (2026-08-17).
 -- Containers, events, locations and documents stay readable to the warehouse
 -- role: they physically receive and move these boxes, the same as the GMP
--- receiving form they already fill in. ing_allocations is deliberately NOT
--- guarded: the event trigger runs as the caller and sums open reservations to
--- stop reserved stock being withdrawn as free stock. Hiding reservations from
--- a caller would make that sum zero for them and turn the guard off.
+-- receiving form they already fill in. ing_allocations carries the same
+-- warehouse guard (a reservation names a job line, and its quantity is the
+-- job's demand). The triggers still need the reserved total for every caller,
+-- or hiding the rows would make that total zero and switch the limit off, so
+-- they read it through ing_open_reserved() / ing_container_reserved():
+-- SECURITY DEFINER, staff only, returning one number or one yes/no per
+-- container and never a row. The page itself is not offered to the warehouse
+-- role (permissions-service.js).
+--
+-- REVIEW FIXES (Codex, 2026-12-11), enforced here and not only in the page
+-- ------------------------------------------------------------------------
+-- A. The right ingredient. A reservation is refused unless the container and
+--    the job line name the same ingredient. The matching rule is
+--    ing_ingredient_key(): the name with letter case and repeated or edge
+--    spaces ignored, nothing else ("Citric acid" = "citric  ACID", but
+--    "Citric acid anhydrous" is a different ingredient). Once stock is
+--    reserved, the container's ingredient and the job line's ingredient, unit
+--    type, client and job are fixed, so a rename cannot undo the check.
+-- B. Release needs passed checks. identity_ok, packing_slip_ok and
+--    condition_ok are NULL = not checked, true = passed, false = failed. A
+--    release is refused unless all three are true, and unless a COA is
+--    attached when the container is marked coa_required. Whether a COA is
+--    needed is a per-container decision made at receiving, not a rule for
+--    every ingredient. Inspection results can change only while the
+--    container is on hold, every change is written to the history as an
+--    'inspect' event, and documents cannot be deleted (no delete grant on
+--    ing_documents, no update or delete on the bucket).
 --
 -- ROLLBACK:
 --   drop table if exists public.ing_documents, public.ing_events,
@@ -54,8 +77,12 @@
 --   drop function if exists public.ing_unit_dim(text), public.ing_guard_container(),
 --     public.ing_after_container_insert(), public.ing_guard_event(),
 --     public.ing_apply_event(), public.ing_events_append_only(),
---     public.ing_guard_allocation();
---   drop policy if exists "ingredient-docs staff all" on storage.objects;
+--     public.ing_guard_allocation(), public.ing_guard_requirement(),
+--     public.ing_after_container_update(), public.ing_open_reserved(uuid),
+--     public.ing_container_reserved(uuid), public.ing_ingredient_key(text),
+--     public.ing_inspection_text(boolean, boolean, boolean, boolean);
+--   drop policy if exists "ingredient-docs staff read" on storage.objects;
+--   drop policy if exists "ingredient-docs staff upload" on storage.objects;
 --   delete from storage.objects where bucket_id = 'ingredient-docs';
 --   delete from storage.buckets where id = 'ingredient-docs';
 --   delete from public.user_permissions where component_id = 'page.ingredients';
@@ -83,6 +110,34 @@ $fn$;
 grant execute on function public.ing_unit_dim(text) to authenticated;
 revoke all on function public.ing_unit_dim(text) from anon, public;
 
+-- The ingredient matching rule (review fix A): case and spacing do not make a
+-- different ingredient; any other difference does. Runs of whitespace (tabs,
+-- newlines too) become one space first, then the ends are trimmed. The page
+-- applies the same rule (ingKey in ingredients.js) to filter its choices.
+create or replace function public.ing_ingredient_key(t text)
+returns text
+language sql immutable
+set search_path = pg_catalog
+as $fn$
+  select lower(btrim(regexp_replace(t, '\s+', ' ', 'g')));
+$fn$;
+grant execute on function public.ing_ingredient_key(text) to authenticated;
+revoke all on function public.ing_ingredient_key(text) from anon, public;
+
+-- One line for the history: what receiving recorded for each check.
+create or replace function public.ing_inspection_text(p_identity boolean, p_slip boolean, p_cond boolean, p_coa boolean)
+returns text
+language sql immutable
+set search_path = pg_catalog
+as $fn$
+  select 'Identity ' || case p_identity when true then 'passed' when false then 'FAILED' else 'not checked' end
+      || ' · Packing slip ' || case p_slip when true then 'passed' when false then 'FAILED' else 'not checked' end
+      || ' · Condition ' || case p_cond when true then 'passed' when false then 'FAILED' else 'not checked' end
+      || case when p_coa then ' · COA required' else '' end;
+$fn$;
+grant execute on function public.ing_inspection_text(boolean, boolean, boolean, boolean) to authenticated;
+revoke all on function public.ing_inspection_text(boolean, boolean, boolean, boolean) from anon, public;
+
 -- ────────────────────────────────────────────────────────────────
 -- Storage locations (shelf, rack, cooler, pallet position)
 -- ────────────────────────────────────────────────────────────────
@@ -108,6 +163,7 @@ create table public.ing_containers (
   container_code      text not null unique
                         check (container_code ~ '^GL-[0-9]{6,}$'),
   ingredient          text not null check (length(btrim(ingredient)) between 1 and 200),
+  ingredient_key      text generated always as (public.ing_ingredient_key(ingredient)) stored,
   supplier            text check (length(supplier) <= 200),
   supplier_item_code  text check (length(supplier_item_code) <= 100),
   supplier_lot        text check (length(supplier_lot) <= 100),
@@ -125,9 +181,13 @@ create table public.ing_containers (
                         check (status in ('hold','available','depleted','rejected','discarded')),
   location_id         uuid references public.ing_locations(id) on delete restrict,
   opened_at           timestamptz,
+  -- Receiving checks: NULL = not checked, true = passed, false = failed.
+  -- Release needs all three true (ing_guard_event).
   identity_ok         boolean,
   packing_slip_ok     boolean,
   condition_ok        boolean,
+  -- This container may not be released until a COA is attached.
+  coa_required        boolean not null default false,
   inspection_notes    text check (length(inspection_notes) <= 1000),
   notes               text check (length(notes) <= 1000),
   received_by         uuid default auth.uid() references public.profiles(id),
@@ -144,6 +204,7 @@ create table public.ing_containers (
   constraint ing_containers_job_needs_client check (project_id is null or client_id is not null)
 );
 create index ing_containers_client_idx on public.ing_containers (client_id);
+create index ing_containers_key_idx on public.ing_containers (ingredient_key);
 create index ing_containers_live_idx on public.ing_containers (status)
   where status in ('hold','available');
 
@@ -155,6 +216,7 @@ create table public.ing_requirements (
   project_id      uuid not null,
   client_id       uuid not null references public.clients(id) on delete restrict,
   ingredient      text not null check (length(btrim(ingredient)) between 1 and 200),
+  ingredient_key  text generated always as (public.ing_ingredient_key(ingredient)) stored,
   required_qty    numeric(14,3) not null check (required_qty > 0),
   unit            text not null check (public.ing_unit_dim(unit) is not null),
   -- Only the pre-arrival states are stored. Everything after arrival is
@@ -197,7 +259,7 @@ create table public.ing_events (
   id              uuid primary key default gen_random_uuid(),
   container_id    uuid not null references public.ing_containers(id) on delete restrict,
   kind            text not null check (kind in
-                    ('receive','move','open','use','adjust','release','hold','reject','discard','label')),
+                    ('receive','inspect','move','open','use','adjust','release','hold','reject','discard','label')),
   -- use: amount taken out. adjust: the new counted total. Container's unit.
   qty             numeric(14,3) check (qty is null or qty >= 0),
   to_location_id  uuid references public.ing_locations(id) on delete restrict,
@@ -228,6 +290,46 @@ create table public.ing_documents (
 create index ing_documents_container_idx on public.ing_documents (container_id);
 
 -- ════════════════════════════════════════════════════════════════
+-- Reserved totals for the triggers (see WHO CAN SEE IT)
+-- ════════════════════════════════════════════════════════════════
+-- SECURITY DEFINER so a caller who cannot see reservation rows (the warehouse
+-- role) is still held to them. Staff and service role only; anyone else is
+-- refused rather than given a zero, because a zero would read as "nothing
+-- reserved" and switch the limit off.
+create or replace function public.ing_open_reserved(p_container uuid)
+returns numeric
+language plpgsql stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+begin
+  if not public.is_gl_staff() and auth.role() is distinct from 'service_role' then
+    raise exception 'Not permitted.';
+  end if;
+  return (select coalesce(sum(qty_allocated - qty_used), 0)
+            from public.ing_allocations where container_id = p_container);
+end;
+$fn$;
+
+create or replace function public.ing_container_reserved(p_container uuid)
+returns boolean
+language plpgsql stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+begin
+  if not public.is_gl_staff() and auth.role() is distinct from 'service_role' then
+    raise exception 'Not permitted.';
+  end if;
+  return exists (select 1 from public.ing_allocations where container_id = p_container);
+end;
+$fn$;
+grant execute on function public.ing_open_reserved(uuid)      to authenticated;
+grant execute on function public.ing_container_reserved(uuid) to authenticated;
+revoke all on function public.ing_open_reserved(uuid)      from anon, public;
+revoke all on function public.ing_container_reserved(uuid) from anon, public;
+
+-- ════════════════════════════════════════════════════════════════
 -- Triggers
 -- ════════════════════════════════════════════════════════════════
 
@@ -237,6 +339,8 @@ create index ing_documents_container_idx on public.ing_documents (container_id);
 -- this makes it true for any caller that is not the table owner.
 -- Container update: identity of the stock (code, owner, unit, received
 -- quantity) is permanent, so a record cannot be re-pointed at another client.
+-- The ingredient is fixed once any job has reserved from it (fix A), and the
+-- receiving checks change only while the container is on hold (fix B).
 create or replace function public.ing_guard_container()
 returns trigger
 language plpgsql
@@ -266,6 +370,17 @@ begin
      or new.received_by is distinct from old.received_by then
     raise exception 'Container code, owner, unit, received quantity and receipt are permanent. Discard and re-receive instead.';
   end if;
+  -- Nested, not AND: SQL does not promise to evaluate the cheap test first.
+  if public.ing_ingredient_key(new.ingredient) is distinct from public.ing_ingredient_key(old.ingredient) then
+    if public.ing_container_reserved(old.id) then
+      raise exception 'Container % is reserved for a job, so its ingredient cannot change. Remove the reservations first.', old.container_code;
+    end if;
+  end if;
+  if (new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.inspection_notes)
+     is distinct from (old.identity_ok, old.packing_slip_ok, old.condition_ok, old.coa_required, old.inspection_notes)
+     and old.status <> 'hold' then
+    raise exception 'Container % is %. Receiving checks can only be changed while it is on hold.', old.container_code, old.status;
+  end if;
   return new;
 end;
 $fn$;
@@ -278,7 +393,26 @@ set search_path = public, pg_temp
 as $fn$
 begin
   insert into public.ing_events (container_id, kind, qty, to_location_id, note)
-  values (new.id, 'receive', new.qty_received, new.location_id, null);
+  values (new.id, 'receive', new.qty_received, new.location_id,
+          public.ing_inspection_text(new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required));
+  return null;
+end;
+$fn$;
+
+-- A change to the receiving checks is part of the record: who, when, what.
+create or replace function public.ing_after_container_update()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+begin
+  if (new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.inspection_notes)
+     is distinct from (old.identity_ok, old.packing_slip_ok, old.condition_ok, old.coa_required, old.inspection_notes) then
+    insert into public.ing_events (container_id, kind, note)
+    values (new.id, 'inspect',
+            left(public.ing_inspection_text(new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required)
+                 || coalesce(' · ' || nullif(btrim(new.inspection_notes), ''), ''), 1000));
+  end if;
   return null;
 end;
 $fn$;
@@ -295,13 +429,14 @@ declare
   c        public.ing_containers%rowtype;
   a        public.ing_allocations%rowtype;
   v_open   numeric;
+  v_missing text[];
 begin
   new.created_by := auth.uid();
   new.created_at := now();
   new.note := nullif(btrim(coalesce(new.note, '')), '');
 
-  if new.kind = 'receive' and pg_trigger_depth() < 2 then
-    raise exception 'A receive event is written by the system when the container is created.';
+  if new.kind in ('receive','inspect') and pg_trigger_depth() < 2 then
+    raise exception 'The % event is written by the system, not by hand.', new.kind;
   end if;
 
   select * into c from public.ing_containers where id = new.container_id for update;
@@ -309,8 +444,12 @@ begin
     raise exception 'Container not found.';
   end if;
 
-  select coalesce(sum(qty_allocated - qty_used), 0) into v_open
-    from public.ing_allocations where container_id = c.id;
+  -- Only a use or a count needs the reserved total. Reading it costs a staff
+  -- check, so it is not read for receive, inspect or label (written by the
+  -- system, or by the table owner on a direct connection).
+  if new.kind in ('use','adjust') then
+    v_open := public.ing_open_reserved(c.id);
+  end if;
 
   new.qty_after := c.qty_remaining;
   new.status_after := c.status;
@@ -331,7 +470,7 @@ begin
   end if;
 
   case new.kind
-    when 'receive', 'label' then
+    when 'receive', 'inspect', 'label' then
       null;
     when 'move' then
       if new.to_location_id is null then
@@ -388,6 +527,20 @@ begin
       if c.status <> 'hold' then
         raise exception 'Only a container on hold can be released.';
       end if;
+      v_missing := array_remove(array[
+        case when c.identity_ok is null then 'identity not checked'
+             when not c.identity_ok then 'identity FAILED' end,
+        case when c.packing_slip_ok is null then 'packing slip not checked'
+             when not c.packing_slip_ok then 'packing slip FAILED' end,
+        case when c.condition_ok is null then 'condition not checked'
+             when not c.condition_ok then 'condition FAILED' end,
+        case when c.coa_required and not exists (
+               select 1 from public.ing_documents where container_id = c.id and kind = 'coa')
+             then 'COA required but not attached' end
+      ], null);
+      if cardinality(v_missing) > 0 then
+        raise exception 'Container % cannot be released: %.', c.container_code, array_to_string(v_missing, '; ');
+      end if;
       new.status_after := 'available';
     when 'hold' then
       if c.status <> 'available' then
@@ -418,7 +571,7 @@ security definer
 set search_path = public, pg_temp
 as $fn$
 begin
-  if new.kind in ('receive','label') then
+  if new.kind in ('receive','inspect','label') then
     return null;
   end if;
   if not public.is_gl_staff() and auth.role() is distinct from 'service_role' then
@@ -502,11 +655,35 @@ begin
     if public.ing_unit_dim(c.unit) <> public.ing_unit_dim(r.unit) then
       raise exception 'Container % is measured in %, the job line in %. They cannot be compared.', c.container_code, c.unit, r.unit;
     end if;
-    select coalesce(sum(qty_allocated - qty_used), 0) into v_other
-      from public.ing_allocations where container_id = c.id and id <> new.id;
+    if public.ing_ingredient_key(c.ingredient) <> public.ing_ingredient_key(r.ingredient) then
+      raise exception 'Container % holds %, but the job line needs %. Only the same ingredient can be reserved.',
+        c.container_code, c.ingredient, r.ingredient;
+    end if;
+    v_other := public.ing_open_reserved(c.id)
+             - case when tg_op = 'UPDATE' then old.qty_allocated - old.qty_used else 0 end;
     if v_other + (new.qty_allocated - new.qty_used) > c.qty_remaining then
       raise exception 'Only % % of % is unreserved.', greatest(c.qty_remaining - v_other, 0), c.unit, c.container_code;
     end if;
+  end if;
+  return new;
+end;
+$fn$;
+
+-- A job line that stock is reserved against keeps its ingredient, unit type,
+-- client and job (fix A): otherwise a rename would make a checked
+-- reservation point at a different material.
+create or replace function public.ing_guard_requirement()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+begin
+  if (public.ing_ingredient_key(new.ingredient) is distinct from public.ing_ingredient_key(old.ingredient)
+      or public.ing_unit_dim(new.unit) is distinct from public.ing_unit_dim(old.unit)
+      or new.client_id is distinct from old.client_id
+      or new.project_id is distinct from old.project_id)
+     and exists (select 1 from public.ing_allocations where requirement_id = old.id) then
+    raise exception 'Stock is reserved for this job line, so its ingredient, unit type and job are fixed. Remove the reservations first, or add a new line.';
   end if;
   return new;
 end;
@@ -516,6 +693,10 @@ create trigger ing_containers_guard before insert or update on public.ing_contai
   for each row execute function public.ing_guard_container();
 create trigger ing_containers_receive after insert on public.ing_containers
   for each row execute function public.ing_after_container_insert();
+create trigger ing_containers_inspect after update on public.ing_containers
+  for each row execute function public.ing_after_container_update();
+create trigger ing_requirements_guard before update on public.ing_requirements
+  for each row execute function public.ing_guard_requirement();
 create trigger ing_events_guard before insert on public.ing_events
   for each row execute function public.ing_guard_event();
 create trigger ing_events_apply after insert on public.ing_events
@@ -543,6 +724,8 @@ revoke all on function public.ing_guard_event()            from public, anon, au
 revoke all on function public.ing_apply_event()            from public, anon, authenticated;
 revoke all on function public.ing_events_append_only()     from public, anon, authenticated;
 revoke all on function public.ing_guard_allocation()       from public, anon, authenticated;
+revoke all on function public.ing_guard_requirement()      from public, anon, authenticated;
+revoke all on function public.ing_after_container_update() from public, anon, authenticated;
 
 -- ════════════════════════════════════════════════════════════════
 -- Grants + RLS: staff only, two layers
@@ -566,7 +749,7 @@ begin
       'create policy "gl tenant guard" on public.%I as restrictive to authenticated '
       || 'using (public.is_gl_staff()) with check (public.is_gl_staff())', t);
   end loop;
-  foreach t in array array['ing_requirements'] loop
+  foreach t in array array['ing_requirements','ing_allocations'] loop
     execute format(
       'create policy "gl warehouse guard" on public.%I as restrictive to authenticated '
       || 'using (not public.gl_is_warehouse()) with check (not public.gl_is_warehouse())', t);
@@ -580,11 +763,11 @@ grant select, insert, update on public.ing_locations to authenticated;
 grant select on public.ing_containers to authenticated;
 grant insert (ingredient, supplier, supplier_item_code, supplier_lot, expiry_date, retest_date,
               client_id, project_id, contents, unit, qty_received, location_id,
-              identity_ok, packing_slip_ok, condition_ok, inspection_notes, notes)
+              identity_ok, packing_slip_ok, condition_ok, coa_required, inspection_notes, notes)
   on public.ing_containers to authenticated;
 grant update (ingredient, supplier, supplier_item_code, supplier_lot, expiry_date, retest_date,
               project_id, contents, identity_ok, packing_slip_ok, condition_ok,
-              inspection_notes, notes)
+              coa_required, inspection_notes, notes)
   on public.ing_containers to authenticated;
 
 grant select, insert, update, delete on public.ing_requirements to authenticated;
@@ -596,7 +779,8 @@ grant update (qty_allocated) on public.ing_allocations to authenticated;
 grant select on public.ing_events to authenticated;
 grant insert (container_id, kind, qty, to_location_id, allocation_id, note) on public.ing_events to authenticated;
 
-grant select, delete on public.ing_documents to authenticated;
+-- No delete: a label photo, packing slip or COA is evidence for a release.
+grant select on public.ing_documents to authenticated;
 grant insert (container_id, kind, path, filename) on public.ing_documents to authenticated;
 
 revoke all on sequence public.ing_container_code_seq from anon, authenticated, public;
@@ -613,9 +797,13 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
-create policy "ingredient-docs staff all" on storage.objects
-  for all to authenticated
-  using      (bucket_id = 'ingredient-docs' and public.is_gl_staff())
+-- Read and upload only. No update or delete: the files are release evidence,
+-- and the page uploads with upsert off.
+create policy "ingredient-docs staff read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'ingredient-docs' and public.is_gl_staff());
+create policy "ingredient-docs staff upload" on storage.objects
+  for insert to authenticated
   with check (bucket_id = 'ingredient-docs' and public.is_gl_staff());
 
 -- ════════════════════════════════════════════════════════════════

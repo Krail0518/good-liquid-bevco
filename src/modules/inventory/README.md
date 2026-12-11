@@ -16,8 +16,9 @@ several hold the same ingredient.
    slip: identity, quantity, condition, supplier lot, expiration.
 2. **+ Receive delivery.** Owner (a client, or **Good Liquid shared stock**),
    job, ingredient, supplier, lot, dates, contents, quantity and unit,
-   location, the three inspection checks, and photos of the supplier label,
-   packing slip and COA. **Identical containers** = N creates N records.
+   location, the three inspection checks (Passed / Failed / Not checked),
+   whether a COA is required before release, and photos of the supplier
+   label, packing slip and COA. **Identical containers** = N creates N records.
    Optionally pick the job line it fills: it is reserved for that line, up to
    what the line still needs.
 3. **Print and apply the label.** Saving opens the labels (4 x 2 in, or
@@ -65,6 +66,18 @@ across.
   reservation; unreserved use is limited to the free amount.
 - A client's material can only be reserved for that client's jobs, and a
   container's job must belong to its owner (composite foreign key).
+- **Same ingredient** (Codex review, fix A): a reservation is refused unless
+  the container and the job line name the same ingredient under
+  `ing_ingredient_key()` (case and whitespace ignored, nothing else). Once
+  stock is reserved, the container's ingredient and the job line's
+  ingredient, unit type, client and job are fixed. The page filters its
+  choices with the same rule (`ingKey`).
+- **Release needs passed checks** (fix B): `identity_ok`, `packing_slip_ok`,
+  `condition_ok` are NULL = not checked, true = passed, false = failed.
+  Release is refused unless all three are true and, when `coa_required`, a
+  `coa` document is attached. Checks change only while on hold; each change
+  is an `inspect` event. Documents cannot be deleted (no delete grant, no
+  update or delete policy on the bucket).
 - Only released stock can be used. Reject needs a container on hold.
   Reject, discard and count need a reason.
 - Owner, unit, received quantity and receipt are permanent.
@@ -73,9 +86,17 @@ across.
 
 Staff only at the database (`is_gl_staff()` plus the restrictive tenant
 guard). Portal customers, self-registered users and anon read nothing. The
-warehouse role is refused `ing_requirements` ("gl warehouse guard"): job
-ingredient quantities are formula-shaped, and formulas are blocked from that
-role. It can read containers, events, locations and documents. The page is
+warehouse role is refused `ing_requirements` and `ing_allocations` ("gl
+warehouse guard"): job ingredient quantities are formula-shaped, and formulas
+are blocked from that role. It can read containers, events, locations and
+documents. The triggers read reserved totals through `ing_open_reserved()` /
+`ing_container_reserved()` (SECURITY DEFINER, staff only, one number or
+yes/no per container), so the warehouse role is held to reservations it
+cannot see.
+
+Live proof: `scripts/ingredient-tracking-proof.sql` (47 assertions across
+staff, warehouse, portal customer, self-registered stranger and anon; rolled
+back). The page is
 offered to admin and sales only (`page.ingredients` on Users & Permissions).
 
 ### Files and storage

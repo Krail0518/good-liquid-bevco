@@ -24,13 +24,19 @@
  *   - the QR library is loaded with the pinned SRI hash, and that hash matches
  *     the npm file jsDelivr serves (a wrong hash would block the script)
  *   - /?ing=GL-000142 opens that record once staff are signed in
+ *   - review fix A (right ingredient): a container is offered only job lines
+ *     for the same ingredient (case and spacing aside), and receiving refuses
+ *     to reserve a delivery against a line for another ingredient
+ *   - review fix B (release checks): each check is Passed / Failed / Not
+ *     checked (true / false / null, never a default false); a container with a
+ *     check not passed, or a required COA missing, says why and offers no
+ *     Release; Record checks writes the three states as chosen
  *
  * WHAT IT DOES NOT PROVE
  * ----------------------
  * That the database enforces the rules. Those are triggers and column grants,
- * exercised against production inside a rolled-back transaction as staff,
- * portal customer, stranger, warehouse role and anon (see the migration
- * 20261211120000_ingredient_tracking.sql and the PR description).
+ * proven by scripts/ingredient-tracking-proof.sql: live, rolled back, as
+ * staff, warehouse role, portal customer, self-registered stranger and anon.
  *
  * Needs qrcode-generator@1.4.4 and jsqr@1.4.0 on NODE_PATH (installed next to
  * Playwright in the smoke workflow), so it runs without the CDN.
@@ -76,13 +82,17 @@ const C142 = { id: 'k-142', container_code: 'GL-000142', ingredient: 'Allen Mang
   received_at: '2026-12-10T15:04:00Z', released_by: null, released_at: null };
 const C143 = Object.assign({}, C142, { id: 'k-143', container_code: 'GL-000143', status: 'available', qty_remaining: 2, notes: null });
 const C_EVIL = Object.assign({}, C142, { id: 'k-evil', container_code: 'GL-000150', ingredient: 'Evil ' + XSS, client_id: EVIL.id, project_id: JOB_EVIL.id, notes: null });
+// Shared citric acid on hold: identity not checked, condition FAILED, COA
+// required and not attached. It must not be releasable.
+const C144 = Object.assign({}, C142, { id: 'k-144', container_code: 'GL-000144', ingredient: 'citric  ACID', client_id: null, project_id: null,
+  unit: 'lb', qty_received: 50, qty_remaining: 50, identity_ok: null, packing_slip_ok: true, condition_ok: false, coa_required: true, notes: null });
 const A143 = { id: 'a-143', container_id: C143.id, requirement_id: REQ.id, qty_allocated: 2, qty_used: 0.4, req: REQ };
 
 const FIX = {
   clients: [PATIZAN, EVIL],
   projects: [JOB, JOB_EVIL],
   ing_locations: [LOC_B2, LOC_C1],
-  ing_containers: [C142, C143, C_EVIL],
+  ing_containers: [C142, C143, C_EVIL, C144],
   ing_allocations: [A143],
   ing_requirements: [
     Object.assign({}, REQ, { allocs: [Object.assign({}, A143, { container: { status: 'available', unit: 'kg' } })] }),
@@ -243,7 +253,14 @@ const server = http.createServer((req, res) => {
       lbOk: I.lineStatus(req({ required_qty: 22, unit: 'lb' }), [al(10, 0, 'available', 'kg')]),
       mixed: I.lineStatus(req(), [al(5, 0, 'available', 'L')]),
       scans: ['https://x.test/?ing=GL-000142', 'gl-000142', '142', ' GL-000142 ', 'https://x.test/?trace=LOT1', 'GL-12', ''].map(I.parseScan),
-      conv: [I.convert(1, 'kg', 'lb'), I.convert(1, 'gal', 'L'), I.convert(1, 'kg', 'L')]
+      conv: [I.convert(1, 'kg', 'lb'), I.convert(1, 'gal', 'L'), I.convert(1, 'kg', 'L')],
+      keys: [I.ingKey('  Citric \t ACID '), I.ingKey('Citric acid anhydrous'), I.ingKey(null)],
+      blk: [
+        I.releaseBlockers({ identity_ok: true, packing_slip_ok: true, condition_ok: true }, []),
+        I.releaseBlockers({ identity_ok: null, packing_slip_ok: false, condition_ok: true }, []),
+        I.releaseBlockers({ identity_ok: true, packing_slip_ok: true, condition_ok: true, coa_required: true }, [{ kind: 'label_photo' }]),
+        I.releaseBlockers({ identity_ok: true, packing_slip_ok: true, condition_ok: true, coa_required: true }, [{ kind: 'coa' }])
+      ]
     };
   });
   check('no stock reserved: the stored Needed / Ordered', pure.needed === 'needed' && pure.ordered === 'ordered');
@@ -255,6 +272,12 @@ const server = http.createServer((req, res) => {
   check('a litre reservation is never counted toward kilograms', pure.mixed.status === 'needed' && pure.mixed.mismatched === 1);
   check('a label link, the code, a typed number all resolve; other QR codes do not',
     JSON.stringify(pure.scans) === JSON.stringify(['GL-000142', 'GL-000142', 'GL-000142', 'GL-000142', null, null, null]), JSON.stringify(pure.scans));
+  check('ingredient match rule: case and spacing ignored, any other difference is another ingredient',
+    pure.keys[0] === 'citric acid' && pure.keys[1] === 'citric acid anhydrous' && pure.keys[2] === '', JSON.stringify(pure.keys));
+  check('release needs all three checks passed: not checked and failed both block',
+    pure.blk[0].length === 0 && JSON.stringify(pure.blk[1]) === JSON.stringify(['Identity not checked', 'Packing slip FAILED']), JSON.stringify(pure.blk));
+  check('a required COA blocks release until a COA (not another document) is attached',
+    JSON.stringify(pure.blk[2]) === JSON.stringify(['COA required but not attached']) && pure.blk[3].length === 0, JSON.stringify(pure.blk));
   check('unit conversion within a dimension only', Math.abs(pure.conv[0] - 2.20462) < 1e-4 && Math.abs(pure.conv[1] - 3.785411784) < 1e-9 && pure.conv[2] === null);
 
   // ── Use against the job reservation ───────────────────────────────
@@ -277,11 +300,70 @@ const server = http.createServer((req, res) => {
     ev[0].payload.allocation_id === 'a-143' && ev[0].payload.note === 'Batch 1L-3', JSON.stringify(ev));
   check('and never writes the container directly', !useW.some((w) => w.table === 'ing_containers'));
 
+  // ── Fix A: Reserve offers only lines for the same ingredient ──────
+  // GL-000143 is Allen Mango (kg). Citric acid (lb) is the same dimension
+  // and still needs 10 lb, so only the ingredient keeps it out.
+  await page.evaluate(() => { document.querySelectorAll('.ing-ov').forEach((o) => o.remove()); window.glOpenIngredient('GL-000143'); });
+  await page.waitForSelector('#ing-record [data-ing="reserve"]', { timeout: 5000 });
+  await page.click('#ing-record [data-ing="reserve"]');
+  await page.waitForSelector('#ing-reserve', { timeout: 5000 });
+  const rsvMango = await page.evaluate(() => ({ text: document.getElementById('ing-reserve').innerText, opts: [...document.querySelectorAll('#irv-line option')].map((o) => o.textContent) }));
+  check('fix A: mango stock is never offered the citric acid line', !rsvMango.opts.some((t) => /Citric/i.test(t)) && /No open job line for Patizan needs more Allen Mango/.test(rsvMango.text), JSON.stringify(rsvMango));
+  // GL-000144 is "citric  ACID": the same ingredient by the rule.
+  await page.evaluate(() => { document.querySelectorAll('.ing-ov').forEach((o) => o.remove()); window.glOpenIngredient('GL-000144'); });
+  await page.waitForSelector('#ing-record [data-ing="reserve"]', { timeout: 5000 });
+  const rec144 = await page.evaluate(() => ({ text: document.getElementById('ing-record').innerText, release: !!document.querySelector('#ing-record [data-ing="release"]'), inspect: !!document.querySelector('#ing-record [data-ing="inspect"]') }));
+  await page.click('#ing-record [data-ing="reserve"]');
+  await page.waitForSelector('#irv-line', { timeout: 5000 });
+  const rsvCitric = await page.evaluate(() => [...document.querySelectorAll('#irv-line option')].map((o) => o.textContent));
+  check('fix A: citric acid stock is offered the citric acid line, and only that', rsvCitric.length === 1 && /Citric acid/.test(rsvCitric[0]), JSON.stringify(rsvCitric));
+
+  // ── Fix B: no release until checks pass and the COA is attached ───
+  check('fix B: the record shows not checked and failed, and why it cannot be released',
+    /Identity not checked/.test(rec144.text) && /Condition ✗ failed/.test(rec144.text) && /COA required/.test(rec144.text) &&
+    /Cannot be released yet: Identity not checked; Condition FAILED; COA required but not attached/.test(rec144.text), rec144.text.slice(0, 900));
+  check('fix B: no Release button while a check is not passed; Record checks is offered', !rec144.release && rec144.inspect);
+  await page.evaluate(() => { document.getElementById('ing-reserve') && document.getElementById('ing-reserve').remove(); window.__writes = []; });
+  await page.click('#ing-record [data-ing="inspect"]');
+  await page.waitForSelector('#ik-id', { timeout: 5000 });
+  const ikStart = await page.evaluate(() => ['#ik-id', '#ik-slip', '#ik-cond'].map((s) => document.querySelector(s).value).concat([document.querySelector('#ik-coa').checked]));
+  check('fix B: Record checks opens on the stored states (not checked, passed, failed, COA required)', JSON.stringify(ikStart) === JSON.stringify(['', 'pass', 'fail', true]), JSON.stringify(ikStart));
+  await page.selectOption('#ik-id', 'pass'); await page.selectOption('#ik-slip', ''); await page.selectOption('#ik-cond', 'fail');
+  await page.click('#ing-inspect .cbtn.pri');
+  await page.waitForFunction(() => window.__writes.some((w) => w.table === 'ing_containers' && w.op === 'update'), null, { timeout: 5000 });
+  const ikW = (await page.evaluate(() => window.__writes)).filter((w) => w.table === 'ing_containers' && w.op === 'update');
+  check('fix B: Record checks writes passed / not checked / failed as true / null / false, for this container only',
+    ikW.length === 1 && ikW[0].payload.identity_ok === true && ikW[0].payload.packing_slip_ok === null && ikW[0].payload.condition_ok === false &&
+    ikW[0].payload.coa_required === true && JSON.stringify(ikW[0].filters) === JSON.stringify([['id', 'k-144']]), JSON.stringify(ikW));
+
   // ── Container list: escaped, reserved shown ───────────────────────
   await page.evaluate(() => { document.querySelectorAll('.ing-ov').forEach((o) => o.remove()); window.glRenderIngredients(); });
   await page.waitForSelector('#ing-body table', { timeout: 5000 });
   const list = await page.evaluate(() => ({ text: document.getElementById('ing-body').innerText, xss: window.__xss === 1 || !!document.querySelector('#cpg-ingredients img') }));
   check('the container list shows every container, escaped', /GL-000142/.test(list.text) && /GL-000150/.test(list.text) && /Evil <img/.test(list.text) && !list.xss);
+
+  // ── Fix A at receiving: a line for another ingredient is refused ──
+  await page.evaluate(() => { window.__writes = []; });
+  await page.click('[data-ing="receive"]');
+  await page.waitForSelector('#ir-save');
+  await page.selectOption('#ir-owner', 'c-pat');
+  await page.selectOption('#ir-job', 'p-mpf');
+  await page.fill('#ir-ing', 'citric');
+  const typedOpts = await page.evaluate(() => [...document.querySelectorAll('#ir-line option')].map((o) => o.textContent));
+  check('fix A: typing the ingredient narrows the job lines to that ingredient', typedOpts.length === 2 && /Citric acid/.test(typedOpts[1]), JSON.stringify(typedOpts));
+  await page.fill('#ir-ing', '');
+  await page.selectOption('#ir-line', 'r-mango');
+  // A name changed without the list following (autofill, a script): the
+  // save itself must refuse it.
+  await page.evaluate(() => { document.getElementById('ir-ing').value = 'Citric acid'; });
+  await page.fill('#ir-qty', '1');
+  await page.click('#ir-save');
+  await page.waitForFunction(() => /The job line is for Allen Mango AF19035/.test(document.getElementById('ing-receive').innerText), null, { timeout: 5000 });
+  check('fix A: receiving a different ingredient against a job line is refused, and nothing is saved',
+    !(await page.evaluate(() => window.__writes.length)));
+  const insDefault = await page.evaluate(() => ['#ir-ok-id', '#ir-ok-slip', '#ir-ok-cond'].map((s) => document.querySelector(s).value));
+  check('fix B: the receiving checks start as Not checked, not as failed', JSON.stringify(insDefault) === JSON.stringify(['', '', '']), JSON.stringify(insDefault));
+  await page.evaluate(() => { document.getElementById('ing-receive').remove(); });
 
   // ── Receive 3 identical containers for a job line ─────────────────
   await page.evaluate(() => { window.__writes = []; window.__xss = 0; });
@@ -299,7 +381,7 @@ const server = http.createServer((req, res) => {
   await page.fill('#ir-n', '3');
   await page.fill('#ir-exp', '2027-07-31');
   await page.selectOption('#ir-loc', 'l-c1');
-  await page.check('#ir-ok-id'); await page.check('#ir-ok-slip'); await page.check('#ir-ok-cond');
+  await page.selectOption('#ir-ok-id', 'pass'); await page.selectOption('#ir-ok-slip', 'pass'); await page.selectOption('#ir-ok-cond', 'fail');
   await page.setInputFiles('#ir-f-label', { name: 'label.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xd9]) });
   const popupP = context.waitForEvent('page', { timeout: 8000 });
   await page.click('#ir-save');
@@ -315,7 +397,8 @@ const server = http.createServer((req, res) => {
     rowsIn.every((r) => owned.every((k) => !(k in r))), JSON.stringify(rowsIn[0]));
   check('each row carries owner, job, quantity, unit, location and inspection',
     rowsIn.every((r) => r.client_id === 'c-pat' && r.project_id === 'p-mpf' && r.qty_received === 1 && r.unit === 'kg' && r.location_id === 'l-c1' &&
-      r.supplier_lot === 'L2612-09' && r.expiry_date === '2027-07-31' && r.identity_ok && r.packing_slip_ok && r.condition_ok));
+      r.supplier_lot === 'L2612-09' && r.expiry_date === '2027-07-31' &&
+      r.identity_ok === true && r.packing_slip_ok === true && r.condition_ok === false && r.coa_required === false), JSON.stringify(rowsIn[0]));
   const docs = rw.filter((w) => w.table === 'ing_documents');
   const ups = rw.filter((w) => w.table === 'storage:ingredient-docs');
   check('the label photo is uploaded once and attached to all 3', ups.length === 1 && docs.length === 1 && docs[0].payload.length === 3 &&
