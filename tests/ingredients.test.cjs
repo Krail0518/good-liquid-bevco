@@ -334,7 +334,7 @@ const server = http.createServer((req, res) => {
   const ikW = (await page.evaluate(() => window.__writes)).filter((w) => w.table === 'ing_containers' && w.op === 'update');
   check('fix B: Record checks writes passed / not checked / failed as true / null / false, for this container only',
     ikW.length === 1 && ikW[0].payload.identity_ok === true && ikW[0].payload.packing_slip_ok === null && ikW[0].payload.condition_ok === false &&
-    ikW[0].payload.coa_required === true && JSON.stringify(ikW[0].filters) === JSON.stringify([['id', 'k-144']]), JSON.stringify(ikW));
+    ikW[0].payload.coa_required === true && ikW[0].payload.coa_override_reason === null && JSON.stringify(ikW[0].filters) === JSON.stringify([['id', 'k-144']]), JSON.stringify(ikW));
 
   // ── Container list: escaped, reserved shown ───────────────────────
   await page.evaluate(() => { document.querySelectorAll('.ing-ov').forEach((o) => o.remove()); window.glRenderIngredients(); });
@@ -363,6 +363,12 @@ const server = http.createServer((req, res) => {
     !(await page.evaluate(() => window.__writes.length)));
   const insDefault = await page.evaluate(() => ['#ir-ok-id', '#ir-ok-slip', '#ir-ok-cond'].map((s) => document.querySelector(s).value));
   check('fix B: the receiving checks start as Not checked, not as failed', JSON.stringify(insDefault) === JSON.stringify(['', '', '']), JSON.stringify(insDefault));
+  check('COA required is ticked by default (every ingredient needs one)', await page.isChecked('#ir-coa'));
+  await page.selectOption('#ir-line', '');
+  await page.uncheck('#ir-coa');
+  await page.click('#ir-save');
+  await page.waitForFunction(() => /Give a reason for releasing without a COA/.test(document.getElementById('ing-receive').innerText), null, { timeout: 5000 });
+  check('a COA override without a reason is refused, and nothing is saved', !(await page.evaluate(() => window.__writes.length)));
   await page.evaluate(() => { document.getElementById('ing-receive').remove(); });
 
   // ── Receive 3 identical containers for a job line ─────────────────
@@ -398,7 +404,7 @@ const server = http.createServer((req, res) => {
   check('each row carries owner, job, quantity, unit, location and inspection',
     rowsIn.every((r) => r.client_id === 'c-pat' && r.project_id === 'p-mpf' && r.qty_received === 1 && r.unit === 'kg' && r.location_id === 'l-c1' &&
       r.supplier_lot === 'L2612-09' && r.expiry_date === '2027-07-31' &&
-      r.identity_ok === true && r.packing_slip_ok === true && r.condition_ok === false && r.coa_required === false), JSON.stringify(rowsIn[0]));
+      r.identity_ok === true && r.packing_slip_ok === true && r.condition_ok === false && r.coa_required === true && r.coa_override_reason === null), JSON.stringify(rowsIn[0]));
   const docs = rw.filter((w) => w.table === 'ing_documents');
   const ups = rw.filter((w) => w.table === 'storage:ingredient-docs');
   check('the label photo is uploaded once and attached to all 3', ups.length === 1 && docs.length === 1 && docs[0].payload.length === 3 &&

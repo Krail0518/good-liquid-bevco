@@ -6,7 +6,8 @@
 -- ACCEPTS from each kind of caller, whatever the page does:
 --
 --   staff             : review fix A (same ingredient), fix B (release needs
---                       passed checks and a required COA), and the original
+--                       passed checks and a COA, required by default and
+--                       overridable only with a reason), and the original
 --                       rules (no direct stock edits, no double counting,
 --                       client stock stays with its client, units, append-only)
 --   warehouse role    : sees containers, not job lines or reservations, and
@@ -105,9 +106,17 @@ begin
   insert into public.ing_requirements (project_id, client_id, ingredient, required_qty, unit)
     values (v_p1, v_client, 'Citric acid', 10, 'L') returning id into r_litre;
 
-  -- Shared citric acid, checks all passed at receiving.
-  insert into public.ing_containers (ingredient, unit, qty_received, location_id, identity_ok, packing_slip_ok, condition_ok)
-    values ('  citric   ACID ', 'kg', 20, v_loc, true, true, true) returning id into k_citric;
+  -- Shared citric acid, checks all passed at receiving, COA overridden.
+  perform pg_temp.expect('B: a COA override without a reason is refused',
+    format('insert into public.ing_containers (ingredient, unit, qty_received, coa_required) values (''Citric acid'', ''kg'', 1, false)'),
+    'coa_override_reason');
+  insert into public.ing_containers (ingredient, unit, qty_received, location_id, identity_ok, packing_slip_ok, condition_ok,
+                                     coa_required, coa_override_reason)
+    values ('  citric   ACID ', 'kg', 20, v_loc, true, true, true, false, 'proof: food-grade commodity, supplier spec on file')
+    returning id into k_citric;
+  select note into v_t from public.ing_events where container_id = k_citric and kind = 'receive';
+  perform pg_temp.fact('B: a COA override and its reason are in the history',
+    v_t like '%COA override: proof: food-grade commodity, supplier spec on file', v_t);
   -- The client's mango flavor, nothing checked yet.
   insert into public.ing_containers (ingredient, unit, qty_received, client_id, project_id, location_id)
     values ('Mango flavor', 'kg', 5, v_client, v_p1, v_loc) returning id into k_mango;
@@ -144,8 +153,8 @@ begin
 
   -- Fix B: release needs passed checks and, where required, a COA
   select note into v_t from public.ing_events where container_id = k_mango and kind = 'receive';
-  perform pg_temp.fact('B: the receive event records each check as received (not checked)',
-    v_t = 'Identity not checked · Packing slip not checked · Condition not checked', v_t);
+  perform pg_temp.fact('B: the receive event records each check as received, and a COA is required by default',
+    v_t = 'Identity not checked · Packing slip not checked · Condition not checked · COA required', v_t);
   perform pg_temp.expect('B: release with no checks recorded is refused',
     format('insert into public.ing_events (container_id, kind) values (%L, ''release'')', k_mango),
     'identity not checked; packing slip not checked; condition not checked');
@@ -153,7 +162,7 @@ begin
   perform pg_temp.expect('B: release with a FAILED check is refused',
     format('insert into public.ing_events (container_id, kind) values (%L, ''release'')', k_mango),
     'condition FAILED');
-  update public.ing_containers set condition_ok = true, coa_required = true where id = k_mango;
+  update public.ing_containers set condition_ok = true where id = k_mango;
   perform pg_temp.expect('B: release with a required COA missing is refused',
     format('insert into public.ing_events (container_id, kind) values (%L, ''release'')', k_mango),
     'COA required but not attached');

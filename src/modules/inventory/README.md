@@ -94,9 +94,15 @@ documents. The triggers read reserved totals through `ing_open_reserved()` /
 yes/no per container), so the warehouse role is held to reservations it
 cannot see.
 
-Live proof: `scripts/ingredient-tracking-proof.sql` (47 assertions across
+COA: required for every ingredient by default (owner, 2026-12-11).
+Unticking it is an override that must give a reason (`coa_override_reason`,
+enforced by a check constraint); the reason is written to the history.
+
+Live proof: `scripts/ingredient-tracking-proof.sql` (49 assertions across
 staff, warehouse, portal customer, self-registered stranger and anon; rolled
-back). The page is
+back). Applied to production 2026-12-11 as migration version 20261211023456
+(name `20261211120000_ingredient_tracking`); the proof then passed 49/49
+against the live schema. The page is
 offered to admin and sales only (`page.ingredients` on Users & Permissions).
 
 ### Files and storage

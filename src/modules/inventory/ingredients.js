@@ -169,6 +169,18 @@
   }
   function checkValue(s){ return s === 'pass' ? true : s === 'fail' ? false : null; }
 
+  // Every ingredient needs a COA before release (owner, 2026-12-11). Unticking
+  // is an override and needs a reason; the database refuses one without.
+  function coaField(prefix, required, reason){
+    return field('COA', '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:6px 0"><input type="checkbox" id="' + prefix + '-coa" style="width:20px;height:20px"' + (required === false ? '' : ' checked') + '> COA required before release</label>' +
+      '<input id="' + prefix + '-coa-why" style="' + INP + '" placeholder="Override reason (required if unticked)" value="' + esc(reason || '') + '">', true);
+  }
+  function coaValue(root, prefix){
+    var req = root.querySelector('#' + prefix + '-coa').checked, why = val(root, '#' + prefix + '-coa-why');
+    if(!req && !why) throw new Error('Give a reason for releasing without a COA, or tick COA required.');
+    return { coa_required: req, coa_override_reason: req ? null : why };
+  }
+
   // What a scanned value refers to: a full link (/?ing=GL-000142) or the bare
   // code typed or read off the label.
   function parseScan(raw){
@@ -278,7 +290,7 @@
 
   var CONTAINER_COLS = 'id,container_code,ingredient,supplier,supplier_item_code,supplier_lot,expiry_date,retest_date,' +
     'client_id,project_id,contents,unit,qty_received,qty_remaining,status,location_id,opened_at,identity_ok,packing_slip_ok,' +
-    'condition_ok,coa_required,inspection_notes,notes,received_by,received_at,released_by,released_at,ingredient_key';
+    'condition_ok,coa_required,coa_override_reason,inspection_notes,notes,received_by,received_at,released_by,released_at,ingredient_key';
   var ALLOC_COLS = 'id,container_id,requirement_id,qty_allocated,qty_used';
   var REQ_COLS = 'id,project_id,client_id,ingredient,ingredient_key,required_qty,unit,order_status,supplier,po_number,expected_date,notes';
 
@@ -506,7 +518,7 @@
     var insp = CHECKS.map(function(x){
       var v = c[x[0]];
       return esc(x[1]) + ' ' + (v === true ? '<span style="color:#5fcf9e">✓ passed</span>' : v === false ? '<span style="color:#ff8579">✗ failed</span>' : '<span style="color:#9aa7bd">not checked</span>');
-    }).join(' · ') + (c.coa_required ? ' · COA required' : '');
+    }).join(' · ') + (c.coa_required === false ? ' · <span style="color:#f0a35e">COA override: ' + esc(c.coa_override_reason || '') + '</span>' : ' · COA required');
     var blockers = c.status === 'hold' ? releaseBlockers(c, d.docs) : [];
 
     var actions = '';
@@ -795,15 +807,14 @@
           field('Identity matches the order', '<select id="ik-id" style="' + INP + '">' + checkOptions(c.identity_ok) + '</select>') +
           field('Quantity matches the packing slip', '<select id="ik-slip" style="' + INP + '">' + checkOptions(c.packing_slip_ok) + '</select>') +
           field('Condition (damage, seals, temperature)', '<select id="ik-cond" style="' + INP + '">' + checkOptions(c.condition_ok) + '</select>') +
-          field('COA', '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:6px 0"><input type="checkbox" id="ik-coa" style="width:20px;height:20px"' + (c.coa_required ? ' checked' : '') + '> A COA is required before release</label>') +
+          coaField('ik', c.coa_required, c.coa_override_reason) +
           field('Inspection notes', '<textarea id="ik-notes" rows="2" style="' + INP + '">' + esc(c.inspection_notes || '') + '</textarea>', true)
-        ) + '<div style="font-size:11.5px;color:#9aa7bd;margin-top:6px">Release needs all three checks passed, and the COA attached if one is required. A failed check: reject the container.</div>',
+        ) + '<div style="font-size:11.5px;color:#9aa7bd;margin-top:6px">Release needs all three checks passed and the COA attached. Untick COA required only to override, with a reason. A failed check: reject the container.</div>',
         'Save checks', async function(ov){
-          var patch = {
+          var patch = Object.assign({
             identity_ok: checkValue(val(ov, '#ik-id')), packing_slip_ok: checkValue(val(ov, '#ik-slip')),
-            condition_ok: checkValue(val(ov, '#ik-cond')), coa_required: ov.querySelector('#ik-coa').checked,
-            inspection_notes: val(ov, '#ik-notes') || null
-          };
+            condition_ok: checkValue(val(ov, '#ik-cond')), inspection_notes: val(ov, '#ik-notes') || null
+          }, coaValue(ov, 'ik'));
           checked(await sb().from('ing_containers').update(patch).eq('id', c.id).select('id'), 1, 'Save checks');
           await reopen(code);
         });
@@ -871,7 +882,7 @@
         field('Identity matches the order', '<select id="ir-ok-id" style="' + INP + '">' + checkOptions(null) + '</select>') +
         field('Quantity matches the packing slip', '<select id="ir-ok-slip" style="' + INP + '">' + checkOptions(null) + '</select>') +
         field('Condition (no damage, seals intact, temperature OK)', '<select id="ir-ok-cond" style="' + INP + '">' + checkOptions(null) + '</select>') +
-        field('COA', '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:6px 0"><input type="checkbox" id="ir-coa" style="width:20px;height:20px"> A COA is required before release</label>') +
+        coaField('ir', true, '') +
         field('Inspection notes', '<textarea id="ir-insp" rows="2" style="' + INP + '"></textarea>', true) +
         sec('PHOTOS AND DOCUMENTS') +
         field('Supplier label photo', '<input id="ir-f-label" type="file" accept="image/*,application/pdf" style="' + INP + '">') +
@@ -879,7 +890,7 @@
         field('COA', '<input id="ir-f-coa" type="file" accept="image/*,application/pdf" style="' + INP + '">')
       ) +
       '<datalist id="ir-ing-list">' + lines.map(function(x){ return x.ingredient; }).filter(function(x, i, a){ return a.indexOf(x) === i; }).map(function(x){ return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
-      '<div style="font-size:11.5px;color:#9aa7bd;margin-top:10px">Everything received starts as <b>Received — awaiting release</b>. Release it from its record once all three checks have passed and, if required, the COA is attached.</div>' +
+      '<div style="font-size:11.5px;color:#9aa7bd;margin-top:10px">Everything received starts as <b>Received — awaiting release</b>. Release it from its record once all three checks have passed and the COA is attached.</div>' +
       '<div style="display:flex;gap:10px;margin-top:14px"><button type="button" class="cbtn" data-ing="closeOverlay" style="flex:1;justify-content:center">Cancel</button>' +
       '<button type="button" class="cbtn pri" id="ir-save" style="flex:2;justify-content:center">Save and print labels</button></div>');
 
@@ -934,9 +945,9 @@
         client_id: owner === '__gl__' ? null : owner, project_id: (owner !== '__gl__' && jobSel.value) || null,
         contents: val(ov, '#ir-contents') || null, unit: unit, qty_received: qty, location_id: val(ov, '#ir-loc') || null,
         identity_ok: checkValue(val(ov, '#ir-ok-id')), packing_slip_ok: checkValue(val(ov, '#ir-ok-slip')),
-        condition_ok: checkValue(val(ov, '#ir-ok-cond')), coa_required: ov.querySelector('#ir-coa').checked,
-        inspection_notes: val(ov, '#ir-insp') || null
+        condition_ok: checkValue(val(ov, '#ir-ok-cond')), inspection_notes: val(ov, '#ir-insp') || null
       };
+      try { Object.assign(base, coaValue(ov, 'ir')); } catch(e){ ovMsg(ov, 'err', errMsg(e)); return; }
       var files = [['label_photo', '#ir-f-label'], ['packing_slip', '#ir-f-slip'], ['coa', '#ir-f-coa']]
         .map(function(x){ var f = ov.querySelector(x[1]).files[0]; return f ? { kind: x[0], file: f } : null; }).filter(Boolean);
       // A label printer pop-up has to open inside the click, before any await.

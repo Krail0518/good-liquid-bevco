@@ -62,9 +62,11 @@
 -- B. Release needs passed checks. identity_ok, packing_slip_ok and
 --    condition_ok are NULL = not checked, true = passed, false = failed. A
 --    release is refused unless all three are true, and unless a COA is
---    attached when the container is marked coa_required. Whether a COA is
---    needed is a per-container decision made at receiving, not a rule for
---    every ingredient. Inspection results can change only while the
+--    attached when the container is marked coa_required. Owner decision
+--    (2026-12-11): every ingredient needs a COA, so coa_required defaults to
+--    true; it can be overridden per container, and only with a written
+--    reason (coa_override_reason), which goes into the history. Inspection
+--    results can change only while the
 --    container is on hold, every change is written to the history as an
 --    'inspect' event, and documents cannot be deleted (no delete grant on
 --    ing_documents, no update or delete on the bucket).
@@ -80,7 +82,7 @@
 --     public.ing_guard_allocation(), public.ing_guard_requirement(),
 --     public.ing_after_container_update(), public.ing_open_reserved(uuid),
 --     public.ing_container_reserved(uuid), public.ing_ingredient_key(text),
---     public.ing_inspection_text(boolean, boolean, boolean, boolean);
+--     public.ing_inspection_text(boolean, boolean, boolean, boolean, text);
 --   drop policy if exists "ingredient-docs staff read" on storage.objects;
 --   drop policy if exists "ingredient-docs staff upload" on storage.objects;
 --   delete from storage.objects where bucket_id = 'ingredient-docs';
@@ -124,8 +126,9 @@ $fn$;
 grant execute on function public.ing_ingredient_key(text) to authenticated;
 revoke all on function public.ing_ingredient_key(text) from anon, public;
 
--- One line for the history: what receiving recorded for each check.
-create or replace function public.ing_inspection_text(p_identity boolean, p_slip boolean, p_cond boolean, p_coa boolean)
+-- One line for the history: what receiving recorded for each check, and
+-- whether the COA is required or was overridden (with the reason).
+create or replace function public.ing_inspection_text(p_identity boolean, p_slip boolean, p_cond boolean, p_coa boolean, p_override text)
 returns text
 language sql immutable
 set search_path = pg_catalog
@@ -133,10 +136,10 @@ as $fn$
   select 'Identity ' || case p_identity when true then 'passed' when false then 'FAILED' else 'not checked' end
       || ' · Packing slip ' || case p_slip when true then 'passed' when false then 'FAILED' else 'not checked' end
       || ' · Condition ' || case p_cond when true then 'passed' when false then 'FAILED' else 'not checked' end
-      || case when p_coa then ' · COA required' else '' end;
+      || case when p_coa then ' · COA required' else ' · COA override: ' || coalesce(p_override, '(no reason)') end;
 $fn$;
-grant execute on function public.ing_inspection_text(boolean, boolean, boolean, boolean) to authenticated;
-revoke all on function public.ing_inspection_text(boolean, boolean, boolean, boolean) from anon, public;
+grant execute on function public.ing_inspection_text(boolean, boolean, boolean, boolean, text) to authenticated;
+revoke all on function public.ing_inspection_text(boolean, boolean, boolean, boolean, text) from anon, public;
 
 -- ────────────────────────────────────────────────────────────────
 -- Storage locations (shelf, rack, cooler, pallet position)
@@ -186,8 +189,11 @@ create table public.ing_containers (
   identity_ok         boolean,
   packing_slip_ok     boolean,
   condition_ok        boolean,
-  -- This container may not be released until a COA is attached.
-  coa_required        boolean not null default false,
+  -- This container may not be released until a COA is attached. Every
+  -- ingredient needs one (owner, 2026-12-11); turning it off is an override
+  -- that must give a reason.
+  coa_required        boolean not null default true,
+  coa_override_reason text check (length(coa_override_reason) <= 500),
   inspection_notes    text check (length(inspection_notes) <= 1000),
   notes               text check (length(notes) <= 1000),
   received_by         uuid default auth.uid() references public.profiles(id),
@@ -201,7 +207,8 @@ create table public.ing_containers (
   -- project would go unchecked: the CHECK closes that.
   constraint ing_containers_job_fk foreign key (project_id, client_id)
     references public.projects (id, client_id) on delete restrict,
-  constraint ing_containers_job_needs_client check (project_id is null or client_id is not null)
+  constraint ing_containers_job_needs_client check (project_id is null or client_id is not null),
+  constraint ing_containers_coa_override_reason check (coa_required or length(btrim(coalesce(coa_override_reason, ''))) > 0)
 );
 create index ing_containers_client_idx on public.ing_containers (client_id);
 create index ing_containers_key_idx on public.ing_containers (ingredient_key);
@@ -376,8 +383,8 @@ begin
       raise exception 'Container % is reserved for a job, so its ingredient cannot change. Remove the reservations first.', old.container_code;
     end if;
   end if;
-  if (new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.inspection_notes)
-     is distinct from (old.identity_ok, old.packing_slip_ok, old.condition_ok, old.coa_required, old.inspection_notes)
+  if (new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.coa_override_reason, new.inspection_notes)
+     is distinct from (old.identity_ok, old.packing_slip_ok, old.condition_ok, old.coa_required, old.coa_override_reason, old.inspection_notes)
      and old.status <> 'hold' then
     raise exception 'Container % is %. Receiving checks can only be changed while it is on hold.', old.container_code, old.status;
   end if;
@@ -394,7 +401,7 @@ as $fn$
 begin
   insert into public.ing_events (container_id, kind, qty, to_location_id, note)
   values (new.id, 'receive', new.qty_received, new.location_id,
-          public.ing_inspection_text(new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required));
+          public.ing_inspection_text(new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.coa_override_reason));
   return null;
 end;
 $fn$;
@@ -406,11 +413,11 @@ language plpgsql
 set search_path = public, pg_temp
 as $fn$
 begin
-  if (new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.inspection_notes)
-     is distinct from (old.identity_ok, old.packing_slip_ok, old.condition_ok, old.coa_required, old.inspection_notes) then
+  if (new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.coa_override_reason, new.inspection_notes)
+     is distinct from (old.identity_ok, old.packing_slip_ok, old.condition_ok, old.coa_required, old.coa_override_reason, old.inspection_notes) then
     insert into public.ing_events (container_id, kind, note)
     values (new.id, 'inspect',
-            left(public.ing_inspection_text(new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required)
+            left(public.ing_inspection_text(new.identity_ok, new.packing_slip_ok, new.condition_ok, new.coa_required, new.coa_override_reason)
                  || coalesce(' · ' || nullif(btrim(new.inspection_notes), ''), ''), 1000));
   end if;
   return null;
@@ -763,11 +770,11 @@ grant select, insert, update on public.ing_locations to authenticated;
 grant select on public.ing_containers to authenticated;
 grant insert (ingredient, supplier, supplier_item_code, supplier_lot, expiry_date, retest_date,
               client_id, project_id, contents, unit, qty_received, location_id,
-              identity_ok, packing_slip_ok, condition_ok, coa_required, inspection_notes, notes)
+              identity_ok, packing_slip_ok, condition_ok, coa_required, coa_override_reason, inspection_notes, notes)
   on public.ing_containers to authenticated;
 grant update (ingredient, supplier, supplier_item_code, supplier_lot, expiry_date, retest_date,
               project_id, contents, identity_ok, packing_slip_ok, condition_ok,
-              coa_required, inspection_notes, notes)
+              coa_required, coa_override_reason, inspection_notes, notes)
   on public.ing_containers to authenticated;
 
 grant select, insert, update, delete on public.ing_requirements to authenticated;
