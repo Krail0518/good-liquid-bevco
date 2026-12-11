@@ -96,13 +96,70 @@
   };
   var EVENT_LABEL = {
     receive: 'Received', move: 'Moved', open: 'Opened', use: 'Used', adjust: 'Counted',
-    release: 'Released', hold: 'Put on hold', reject: 'Rejected', discard: 'Discarded', label: 'Label printed'
+    release: 'Released', hold: 'Put on hold', reject: 'Rejected', discard: 'Discarded', label: 'Label printed',
+    inspect: 'Receiving checks updated'
   };
   var DOC_LABEL = { label_photo: 'Label photo', packing_slip: 'Packing slip', coa: 'COA', other: 'Other' };
+  // Documents a container can be marked as needing before release
+  // (ing_containers.docs_required), chosen per container at receiving.
+  var DOC_REQ = [['coa', 'COA (certificate of analysis)'], ['packing_slip', 'Packing slip'], ['label_photo', 'Supplier label photo']];
+  var CHECKS = [['identity_ok', 'Identity matches the order'], ['packing_slip_ok', 'Quantity matches the packing slip'],
+                ['condition_ok', 'Condition OK (no damage, seals intact, temperature OK)']];
+  var CHECK_SHORT = { identity_ok: 'identity', packing_slip_ok: 'packing slip', condition_ok: 'condition' };
   var LOC_KINDS = ['shelf','rack','cooler','freezer','pallet','quarantine','other'];
 
   // ── Pure helpers (exported for tests) ──────────────────────
   function num(n){ var v = Number(n); return isFinite(v) ? v : 0; }
+
+  // "Same ingredient": the rule of public.ing_ingredient_key() in
+  // 20261211120000_ingredient_tracking.sql (NFKC, whitespace collapsed,
+  // trimmed, lower case). Here it only narrows the choices; the database
+  // refuses a reservation across ingredients whatever the page sends.
+  function ingKey(s){
+    var k = String(s == null ? '' : s);
+    if(k.normalize) k = k.normalize('NFKC');
+    k = k.replace(/\s+/g, ' ').trim().toLowerCase();
+    return k || null;
+  }
+  function sameIngredient(a, b){ var x = ingKey(a); return x != null && x === ingKey(b); }
+
+  // What stands between a container on hold and release, in the words the
+  // database uses (ing_guard_event, kind 'release'). A check is true = pass,
+  // false = FAILED, null = not checked; each needed document must be attached.
+  function releaseBlockers(c, docs){
+    var out = [];
+    CHECKS.forEach(function(x){
+      var v = c[x[0]];
+      if(v === false) out.push(CHECK_SHORT[x[0]] + ' FAILED');
+      else if(v !== true) out.push(CHECK_SHORT[x[0]] + ' not checked');
+    });
+    (c.docs_required || []).forEach(function(k){
+      if(!(docs || []).some(function(d){ return d.kind === k; })) out.push((DOC_LABEL[k] || k) + ' not attached');
+    });
+    return out;
+  }
+  function checkSelect(id, v){
+    return '<select id="' + id + '" style="' + INP + ';max-width:170px">' +
+      '<option value=""' + (v == null ? ' selected' : '') + '>Not checked</option>' +
+      '<option value="pass"' + (v === true ? ' selected' : '') + '>Pass</option>' +
+      '<option value="fail"' + (v === false ? ' selected' : '') + '>Fail</option></select>';
+  }
+  function checkVal(root, id){ var v = val(root, id); return v === 'pass' ? true : v === 'fail' ? false : null; }
+  function checkRows(prefix, c){
+    return CHECKS.map(function(x){
+      return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:13px;padding:4px 0">' +
+        '<span>' + esc(x[1]) + '</span>' + checkSelect(prefix + x[0], c ? c[x[0]] : null) + '</div>';
+    }).join('');
+  }
+  function docReqBoxes(prefix, chosen){
+    return DOC_REQ.map(function(x){
+      return '<label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;margin:4px 14px 4px 0"><input type="checkbox" id="' + prefix + x[0] + '"' +
+        ((chosen || []).indexOf(x[0]) !== -1 ? ' checked' : '') + ' style="width:18px;height:18px"> ' + esc(x[1]) + '</label>';
+    }).join('');
+  }
+  function docReqVal(root, prefix){
+    return DOC_REQ.map(function(x){ return x[0]; }).filter(function(k){ var el = root.querySelector('#' + prefix + k); return el && el.checked; });
+  }
   function convert(q, from, to){
     var a = UNITS[from], b = UNITS[to];
     if(!a || !b || a.dim !== b.dim) return null;
@@ -252,11 +309,11 @@
     clients: [], projects: [], locations: [], loaded: false
   };
 
-  var CONTAINER_COLS = 'id,container_code,ingredient,supplier,supplier_item_code,supplier_lot,expiry_date,retest_date,' +
+  var CONTAINER_COLS = 'id,container_code,ingredient,ingredient_key,supplier,supplier_item_code,supplier_lot,expiry_date,retest_date,' +
     'client_id,project_id,contents,unit,qty_received,qty_remaining,status,location_id,opened_at,identity_ok,packing_slip_ok,' +
-    'condition_ok,inspection_notes,notes,received_by,received_at,released_by,released_at';
+    'condition_ok,docs_required,inspection_notes,notes,received_by,received_at,released_by,released_at';
   var ALLOC_COLS = 'id,container_id,requirement_id,qty_allocated,qty_used';
-  var REQ_COLS = 'id,project_id,client_id,ingredient,required_qty,unit,order_status,supplier,po_number,expected_date,notes';
+  var REQ_COLS = 'id,project_id,client_id,ingredient,ingredient_key,required_qty,unit,order_status,supplier,po_number,expected_date,notes';
 
   async function loadShared(force){
     if(state.loaded && !force) return;
@@ -481,8 +538,13 @@
     };
     var insp = [['identity_ok','Identity'], ['packing_slip_ok','Matches packing slip'], ['condition_ok','Condition']].map(function(x){
       var v = c[x[0]];
-      return esc(x[1]) + ' ' + (v === true ? '<span style="color:#5fcf9e">✓</span>' : v === false ? '<span style="color:#ff8579">✗</span>' : '<span style="color:#6b87ad">—</span>');
+      return esc(x[1]) + ' ' + (v === true ? '<span style="color:#5fcf9e">✓ pass</span>' : v === false ? '<span style="color:#ff8579">✗ FAILED</span>' : '<span style="color:#6b87ad">not checked</span>');
     }).join(' · ');
+    var needDocs = (c.docs_required || []).map(function(k){
+      var has = d.docs.some(function(x){ return x.kind === k; });
+      return esc(DOC_LABEL[k] || k) + ' ' + (has ? '<span style="color:#5fcf9e">attached</span>' : '<span style="color:#f5c842">missing</span>');
+    }).join(' · ');
+    var blockers = c.status === 'hold' ? releaseBlockers(c, d.docs) : [];
 
     var actions = '';
     if(live){
@@ -490,6 +552,7 @@
       if(c.status === 'available') actions += btn('use', '➖ Use', { arg: c.container_code, pri: true });
       if(!c.opened_at) actions += btn('openC', '✂ Opened', { arg: c.container_code });
       actions += btn('count', '🔢 Count', { arg: c.container_code });
+      if(c.status === 'hold') actions += btn('inspect', '☑ Receiving checks', { arg: c.container_code });
       if(c.status === 'hold') actions += btn('release', '✅ Release', { arg: c.container_code });
       if(c.status === 'available') actions += btn('hold', '⏸ Put on hold', { arg: c.container_code });
       actions += btn('reserve', '🔖 Reserve for job', { arg: c.container_code });
@@ -550,6 +613,8 @@
         row('Received by / date', (d.people[c.received_by] || 'Unknown') + ' · ' + fmtTs(c.received_at)) +
         row('Opened', c.opened_at ? fmtTs(c.opened_at) : 'Sealed') +
         row('Inspection', insp, true) +
+        row('Documents needed for release', needDocs || 'None marked', !!needDocs) +
+        (blockers.length ? row('', '<span style="color:#f5c842">Cannot be released yet: ' + esc(blockers.join(', ')) + '.</span>', true) : '') +
         (c.inspection_notes ? row('Inspection notes', c.inspection_notes) : '') +
         (c.notes ? row('Notes', c.notes) : '') +
       '</table>' +
@@ -659,6 +724,27 @@
     });
   }
 
+  // Receiving checks after the fact (the delivery was put away first, the COA
+  // came by email). Only while on hold: the database refuses a change to a
+  // released container, and writes every change to the history.
+  function inspectForm(code){
+    return withRecord(code, function(d){
+      var c = d.c;
+      actionForm('ing-inspect', '☑ RECEIVING CHECKS ' + code,
+        '<div style="font-size:12px;color:#9aa7bd;margin-bottom:6px">Pass, fail, or not checked yet. A failed check means reject the container, not release it.</div>' +
+        checkRows('iin-', c) +
+        '<div style="font-size:11px;letter-spacing:1px;color:#f5c842;margin:12px 0 4px">DOCUMENTS NEEDED BEFORE RELEASE</div>' +
+        docReqBoxes('iin-doc-', c.docs_required) +
+        '<div style="height:8px"></div>' + field('Inspection notes', '<textarea id="iin-notes" rows="2" style="' + INP + '">' + esc(c.inspection_notes || '') + '</textarea>'),
+        'Save checks', async function(ov){
+          var patch = { docs_required: docReqVal(ov, 'iin-doc-'), inspection_notes: val(ov, '#iin-notes') || null };
+          CHECKS.forEach(function(x){ patch[x[0]] = checkVal(ov, '#iin-' + x[0]); });
+          checked(await sb().from('ing_containers').update(patch).eq('id', c.id).select('id'), 1, 'Save checks');
+          await reopen(code);
+        });
+    });
+  }
+
   // ── Reservations ───────────────────────────────────────────
   async function loadOpenLines(clientId){
     var q = sb().from('ing_requirements').select(REQ_COLS + ',allocs:ing_allocations(' + ALLOC_COLS + ',container:ing_containers(status,unit))').order('created_at');
@@ -672,15 +758,16 @@
     return withRecord(code, async function(d){
       var c = d.c;
       var lines = (await loadOpenLines(c.client_id || null)).filter(function(x){
-        return UNITS[x.unit] && UNITS[c.unit] && UNITS[x.unit].dim === UNITS[c.unit].dim &&
+        return sameIngredient(x.ingredient, c.ingredient) &&
+          UNITS[x.unit] && UNITS[c.unit] && UNITS[x.unit].dim === UNITS[c.unit].dim &&
           !d.allocs.some(function(a){ return a.requirement_id === x.id; }) && x.st.short > EPS;
       });
       var free = Math.max(num(c.qty_remaining) - openQty(d), 0);
       if(!lines.length){
         var o = overlay('ing-reserve', '🔖 RESERVE ' + code, 460);
         ovBody(o, note('', c.client_id
-          ? 'No open job line for ' + (clientName(c.client_id) || 'this client') + ' needs more ' + UNITS[c.unit].dim + '. Add the ingredient to the job on the Job dashboard first.'
-          : 'No open job line needs more of this. Add the ingredient to a job on the Job dashboard first.'));
+          ? 'No open job line for ' + (clientName(c.client_id) || 'this client') + ' needs more ' + c.ingredient + '. Add the ingredient to the job on the Job dashboard first, under the same name.'
+          : 'No open job line needs more ' + c.ingredient + '. Add the ingredient to a job on the Job dashboard first, under the same name.'));
         return;
       }
       actionForm('ing-reserve', '🔖 RESERVE ' + code,
@@ -743,7 +830,7 @@
           field('Expiration date', '<input id="ix-exp" type="date" style="' + INP + '" value="' + esc(c.expiry_date || '') + '">') +
           field('Retest date', '<input id="ix-ret" type="date" style="' + INP + '" value="' + esc(c.retest_date || '') + '">') +
           field('Notes', '<textarea id="ix-notes" rows="2" style="' + INP + '">' + esc(c.notes || '') + '</textarea>', true)
-        ) + '<div style="font-size:11.5px;color:#9aa7bd;margin-top:6px">Owner, unit and received quantity are fixed once received. If they are wrong, discard this record and receive it again.</div>',
+        ) + '<div style="font-size:11.5px;color:#9aa7bd;margin-top:6px">Owner, unit and received quantity are fixed once received. If they are wrong, discard this record and receive it again. The ingredient cannot be renamed while the container is reserved for a job.</div>',
         'Save', async function(ov){
           var ing = val(ov, '#ix-ing'); if(!ing) throw new Error('Ingredient is required.');
           var patch = {
@@ -796,7 +883,6 @@
     var lines = await loadOpenLines(null);
     var ov = overlay('ing-receive', '+ RECEIVE DELIVERY', 680);
     var sec = function(t){ return '<div style="grid-column:1/-1;font-size:11px;letter-spacing:1px;color:#f5c842;margin-top:6px">' + esc(t) + '</div>'; };
-    var chk = function(id, label){ return '<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:6px 0"><input type="checkbox" id="' + id + '" style="width:20px;height:20px"> ' + esc(label) + '</label>'; };
     ovBody(ov,
       '<div style="font-size:12.5px;color:#9aa7bd;margin-bottom:10px">Open the delivery and check it against the packing slip first. One record per physical box, bag, pail or bottle: if three identical boxes arrived, set <b>Identical containers</b> to 3 and each gets its own QR label.</div>' +
       grid(
@@ -817,23 +903,28 @@
         field('Retest date', '<input id="ir-ret" type="date" style="' + INP + '">') +
         field('Location', '<select id="ir-loc" style="' + INP + '">' + locationOptions('', 'Assign later') + '</select>') +
         sec('INSPECTION') +
-        '<div style="grid-column:1/-1">' + chk('ir-ok-id', 'Ingredient identity matches the order') + chk('ir-ok-slip', 'Quantity matches the packing slip') + chk('ir-ok-cond', 'Condition OK (no damage, seals intact, temperature OK)') + '</div>' +
+        '<div style="grid-column:1/-1">' + checkRows('ir-', null) + '</div>' +
         field('Inspection notes', '<textarea id="ir-insp" rows="2" style="' + INP + '"></textarea>', true) +
         sec('PHOTOS AND DOCUMENTS') +
         field('Supplier label photo', '<input id="ir-f-label" type="file" accept="image/*,application/pdf" style="' + INP + '">') +
         field('Packing slip', '<input id="ir-f-slip" type="file" accept="image/*,application/pdf" style="' + INP + '">') +
-        field('COA', '<input id="ir-f-coa" type="file" accept="image/*,application/pdf" style="' + INP + '">')
+        field('COA', '<input id="ir-f-coa" type="file" accept="image/*,application/pdf" style="' + INP + '">') +
+        '<div style="grid-column:1/-1;font-size:12.5px;margin-top:4px">Required before release:<br>' + docReqBoxes('ir-doc-', []) +
+        '<div style="font-size:11.5px;color:#9aa7bd">Tick what this ingredient must have on file to be released (for example a COA for a client flavor). It can be attached later.</div></div>'
       ) +
       '<datalist id="ir-ing-list">' + lines.map(function(x){ return x.ingredient; }).filter(function(x, i, a){ return a.indexOf(x) === i; }).map(function(x){ return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
-      '<div style="font-size:11.5px;color:#9aa7bd;margin-top:10px">Everything received starts as <b>Received — awaiting release</b>. Release it from its record once checks and documents are complete.</div>' +
+      '<div style="font-size:11.5px;color:#9aa7bd;margin-top:10px">Everything received starts as <b>Received — awaiting release</b>. It can only be released once all three checks are <b>Pass</b> and every document ticked above is attached.</div>' +
       '<div style="display:flex;gap:10px;margin-top:14px"><button type="button" class="cbtn" data-ing="closeOverlay" style="flex:1;justify-content:center">Cancel</button>' +
       '<button type="button" class="cbtn pri" id="ir-save" style="flex:2;justify-content:center">Save and print labels</button></div>');
 
     var ownerSel = ov.querySelector('#ir-owner'), jobSel = ov.querySelector('#ir-job'), lineSel = ov.querySelector('#ir-line');
+    var ingIn = ov.querySelector('#ir-ing');
     function refreshLines(){
-      var owner = ownerSel.value, job = jobSel.value;
+      var owner = ownerSel.value, job = jobSel.value, typed = ingKey(ingIn.value), keep = lineSel.value;
       var opts = lines.filter(function(x){
         if(x.st.short <= EPS) return false;
+        // Only lines for the ingredient typed (any line until something is typed).
+        if(typed && !sameIngredient(x.ingredient, ingIn.value)) return false;
         if(owner && owner !== '__gl__' && x.client_id !== owner) return false;
         if(job && x.project_id !== job) return false;
         return true;
@@ -841,7 +932,9 @@
       putHtml(lineSel, '<option value="">Do not reserve now</option>' + opts.map(function(x){
         return '<option value="' + esc(x.id) + '">' + esc((clientName(x.client_id) || 'Client') + ' — ' + (projectName(x.project_id) || 'job') + ': ' + x.ingredient + ' (needs ' + fmtQty(x.st.short, x.unit) + ')') + '</option>';
       }).join(''));
+      if(keep && opts.some(function(x){ return x.id === keep; })) lineSel.value = keep;
     }
+    ingIn.addEventListener('input', refreshLines);
     ownerSel.addEventListener('change', function(){
       var o = ownerSel.value;
       jobSel.disabled = !o || o === '__gl__';
@@ -851,7 +944,7 @@
     jobSel.addEventListener('change', refreshLines);
     lineSel.addEventListener('change', function(){
       var x = byId(lines, lineSel.value); if(!x) return;
-      var ing = ov.querySelector('#ir-ing'); if(!ing.value) ing.value = x.ingredient;
+      if(!ingIn.value) ingIn.value = x.ingredient;
       if(ownerSel.value && ownerSel.value !== '__gl__' && !jobSel.value){ jobSel.value = x.project_id; }
       var u = ov.querySelector('#ir-unit'); if(UNITS[x.unit] && UNITS[u.value] && UNITS[u.value].dim !== UNITS[x.unit].dim) u.value = x.unit;
     });
@@ -867,14 +960,15 @@
       if(!qty){ ovMsg(ov, 'err', 'Enter the quantity in each container.'); return; }
       if(n < 1 || n > 50){ ovMsg(ov, 'err', 'Identical containers must be 1 to 50.'); return; }
       var line = byId(lines, lineSel.value);
+      if(line && !sameIngredient(ing, line.ingredient)){ ovMsg(ov, 'err', 'That job line is for ' + line.ingredient + ', not ' + ing + '. Pick the matching line, or do not reserve now.'); return; }
       if(line && convert(1, unit, line.unit) == null){ ovMsg(ov, 'err', 'The job line is measured in ' + line.unit + ' and this in ' + unit + '. Pick a matching unit, or do not reserve now.'); return; }
       var base = {
         ingredient: ing, supplier: val(ov, '#ir-sup') || null, supplier_item_code: val(ov, '#ir-supcode') || null,
         supplier_lot: val(ov, '#ir-lot') || null, expiry_date: val(ov, '#ir-exp') || null, retest_date: val(ov, '#ir-ret') || null,
         client_id: owner === '__gl__' ? null : owner, project_id: (owner !== '__gl__' && jobSel.value) || null,
         contents: val(ov, '#ir-contents') || null, unit: unit, qty_received: qty, location_id: val(ov, '#ir-loc') || null,
-        identity_ok: ov.querySelector('#ir-ok-id').checked, packing_slip_ok: ov.querySelector('#ir-ok-slip').checked,
-        condition_ok: ov.querySelector('#ir-ok-cond').checked, inspection_notes: val(ov, '#ir-insp') || null
+        identity_ok: checkVal(ov, '#ir-identity_ok'), packing_slip_ok: checkVal(ov, '#ir-packing_slip_ok'),
+        condition_ok: checkVal(ov, '#ir-condition_ok'), docs_required: docReqVal(ov, 'ir-doc-'), inspection_notes: val(ov, '#ir-insp') || null
       };
       var files = [['label_photo', '#ir-f-label'], ['packing_slip', '#ir-f-slip'], ['coa', '#ir-f-coa']]
         .map(function(x){ var f = ov.querySelector(x[1]).files[0]; return f ? { kind: x[0], file: f } : null; }).filter(Boolean);
@@ -1108,7 +1202,8 @@
         field('PO number', '<input id="il-po" style="' + INP + '" value="' + esc(x ? x.po_number || '' : '') + '">') +
         field('Expected', '<input id="il-exp" type="date" style="' + INP + '" value="' + esc(x ? x.expected_date || '' : '') + '">') +
         field('Notes', '<input id="il-notes" style="' + INP + '" value="' + esc(x ? x.notes || '' : '') + '">', true)
-      ) + (x && !(x.allocs || []).length ? '<div style="margin-top:10px">' + btn('deleteLine', '🗑 Remove this line', { arg: x.id, style: 'width:100%' }) + '</div>' : ''),
+      ) + (x && (x.allocs || []).length ? '<div style="font-size:11.5px;color:#9aa7bd;margin-top:8px">Stock is reserved for this line, so its ingredient and unit cannot change until those reservations are removed.</div>' : '') +
+      (x && !(x.allocs || []).length ? '<div style="margin-top:10px">' + btn('deleteLine', '🗑 Remove this line', { arg: x.id, style: 'width:100%' }) + '</div>' : ''),
       x ? 'Save' : 'Add', async function(ov2){
         var ing = val(ov2, '#il-ing'), q = posNum(val(ov2, '#il-qty'));
         if(!ing) throw new Error('Enter the ingredient.');
@@ -1145,7 +1240,7 @@
     var st = lineStatus(x, x.allocs);
     var dim = UNITS[x.unit] ? UNITS[x.unit].dim : null;
     var cand = await sb().from('ing_containers').select(CONTAINER_COLS).in('status', ['hold','available'])
-      .or('client_id.is.null,client_id.eq.' + x.client_id).ilike('ingredient', '%' + x.ingredient.replace(/[%_,()*]/g, ' ').trim().split(/\s+/)[0] + '%').limit(50);
+      .or('client_id.is.null,client_id.eq.' + x.client_id).eq('ingredient_key', x.ingredient_key || ingKey(x.ingredient)).limit(50);
     if(cand.error) throw cand.error;
     var have = (x.allocs || []).map(function(a){ return a.container_id; });
     var cands = (cand.data || []).filter(function(c){ return have.indexOf(c.id) === -1 && UNITS[c.unit] && UNITS[c.unit].dim === dim; });
@@ -1165,7 +1260,7 @@
           '<b style="font-family:monospace;color:var(--teal)">' + esc(c.container_code) + '</b> · ' + esc(c.ingredient) + ' · ' + esc(fmtQty(c.qty_remaining, c.unit)) + ' · ' + esc(c.client_id ? 'client stock' : 'shared stock') +
           ' · ' + esc(locationName(c.location_id) || 'no location') + ' ' + badge(c.status, STATUS_LABEL[c.status]) + '</div>';
       }).join('') + '<div style="font-size:11.5px;color:#9aa7bd;margin-top:6px">Open a container and use 🔖 Reserve for job.</div>'
-        : '<div style="font-size:12px;color:#9aa7bd">No matching container on hand.</div>'));
+        : '<div style="font-size:12px;color:#9aa7bd">No container of ' + esc(x.ingredient) + ' on hand. Containers only match a job line with the same ingredient name (case and spacing aside).</div>'));
   }
 
   // ════════════════════════════════════════════════════════════
@@ -1308,6 +1403,7 @@
     use: function(a){ return useForm(a); },
     count: function(a){ return countForm(a); },
     openC: function(a){ return simpleEvent(a, 'open', '✂ OPENED ' + a, 'Record opened', false); },
+    inspect: function(a){ return inspectForm(a); },
     release: function(a){ return simpleEvent(a, 'release', '✅ RELEASE ' + a, 'Release for use', false, 'e.g. COA reviewed, matches spec'); },
     hold: function(a){ return simpleEvent(a, 'hold', '⏸ HOLD ' + a, 'Put on hold', false, 'why it is on hold'); },
     reject: function(a){ return simpleEvent(a, 'reject', '⛔ REJECT ' + a, 'Reject', true, 'e.g. COA lot does not match, damaged'); },
@@ -1342,7 +1438,7 @@
     }).catch(function(err){ alert(errMsg(err)); });
   });
 
-  window.glIngInternals = { ensureQr: ensureQr, lineStatus: lineStatus, convert: convert, parseScan: parseScan, labelHtml: labelHtml, qrSvg: qrSvg, fmtQty: fmtQty, deepLink: deepLink, QR_SRC: QR_SRC, QR_SRI: QR_SRI };
+  window.glIngInternals = { ingKey: ingKey, sameIngredient: sameIngredient, releaseBlockers: releaseBlockers, ensureQr: ensureQr, lineStatus: lineStatus, convert: convert, parseScan: parseScan, labelHtml: labelHtml, qrSvg: qrSvg, fmtQty: fmtQty, deepLink: deepLink, QR_SRC: QR_SRC, QR_SRI: QR_SRI };
 
   function boot(){
     if(window.GL_HOOKS && typeof window.GL_HOOKS.registerNavHook === 'function'){
