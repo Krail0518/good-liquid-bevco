@@ -1,0 +1,56 @@
+/* gl-print-ing-label.css — ingredient container labels (QR + readable text).
+   Written into a print popup by src/modules/inventory/ingredients.js. A
+   window.open('') document inherits the opener's CSP, so styles live here and
+   are linked by absolute URL rather than an inline <style> element.
+
+   Two stock sizes for a portable thermal label printer, chosen in the popup:
+     .lbl-std   4 x 2 in   (page "std")
+     .lbl-small 2.25 x 1.25 in (page "small")
+   Named @page rules let one document hold either size. One label per page. */
+@page std   { size: 4in 2in;       margin: 0; }
+@page small { size: 2.25in 1.25in; margin: 0; }
+
+html, body { margin: 0; padding: 0; }
+body { font-family: Helvetica, Arial, sans-serif; color: #000; background: #e9edf2; }
+.no-print { padding: 12px 16px; font-size: 13px; background: #fff; border-bottom: 1px solid #ccd; }
+.no-print button { padding: 7px 14px; margin-right: 6px; border-radius: 4px; border: 1px solid #889; background: #fff; cursor: pointer; font-weight: 700; }
+.no-print button.go { background: #0a8; border-color: #0a8; color: #fff; }
+.sheet { padding: 12px; }
+
+.lbl { box-sizing: border-box; background: #fff; display: flex; align-items: stretch; overflow: hidden;
+       margin: 0 0 10px; break-after: page; page-break-after: always; border: 1px dashed #99a; }
+.lbl:last-child { break-after: auto; page-break-after: auto; }
+.lbl .qr { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
+.lbl .qr svg { display: block; }
+.lbl .tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.lbl .code { font-family: "Courier New", monospace; font-weight: 700; letter-spacing: .5px; }
+.lbl .ing  { font-weight: 700; line-height: 1.1; overflow: hidden; }
+.lbl .own  { line-height: 1.15; overflow: hidden; }
+.lbl .qty, .lbl .meta { line-height: 1.15; }
+.lbl .hold { font-weight: 700; border: 1.5px solid #000; display: inline-block; padding: 0 4px; margin-top: 2px; }
+
+.lbl-std   { page: std;   width: 4in;    height: 2in;    padding: .1in; }
+.lbl-std .qr svg   { width: 1.8in;  height: 1.8in; }
+.lbl-std .tx       { padding-left: .1in; }
+.lbl-std .code     { font-size: 15pt; }
+.lbl-std .ing      { font-size: 12pt; max-height: 2.3em; }
+.lbl-std .own      { font-size: 9pt;  max-height: 2.3em; margin-top: 2px; }
+.lbl-std .qty      { font-size: 9pt;  margin-top: 2px; }
+.lbl-std .meta     { font-size: 7.5pt; margin-top: 2px; }
+.lbl-std .hold     { font-size: 7.5pt; }
+
+.lbl-small { page: small; width: 2.25in; height: 1.25in; padding: .05in; }
+.lbl-small .qr svg { width: 1.1in;  height: 1.1in; }
+.lbl-small .tx     { padding-left: .05in; }
+.lbl-small .code   { font-size: 9pt; }
+.lbl-small .ing    { font-size: 7pt; max-height: 2.3em; }
+.lbl-small .own    { font-size: 5.5pt; max-height: 2.3em; }
+.lbl-small .qty    { font-size: 5.5pt; }
+.lbl-small .meta, .lbl-small .hold { display: none; }
+
+@media print {
+  body { background: #fff; }
+  .no-print { display: none; }
+  .sheet { padding: 0; }
+  .lbl { border: none; margin: 0; }
+}

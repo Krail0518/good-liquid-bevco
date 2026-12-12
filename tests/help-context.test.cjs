@@ -48,6 +48,7 @@ const EXPECT = {
   'cpg-cip': 'help-cip-log', 'cpg-production-runs': 'help-production-runs', 'cpg-formulas': 'help-formula-vault',
   'cpg-yield': 'help-yield-tracker', 'cpg-samples': 'help-sample-shipments', 'cpg-content': 'help-content-calendar',
   'cpg-defects': 'help-defects-ncr', 'cpg-vendors': 'help-vendors', 'cpg-warehouse': 'help-warehouse',
+  'cpg-ingredients': 'help-ingredients',
   'cpg-gmp': 'help-daily-gmp', 'cpg-gmpsched': 'help-gmp-schedule', 'cpg-trace': 'help-trace-recall',
   'cpg-training': 'help-training-gmp', 'cpg-auditreview': 'help-internal-audit', 'cpg-audit': 'help-qs',
 };

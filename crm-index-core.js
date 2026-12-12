@@ -70,6 +70,8 @@
  *   /src/modules/customers/requests.js
  *   /src/modules/customers/tags.js
  *
+ *   /src/modules/inventory/ingredients.js
+ *
  *   /src/modules/invoicing/accounting.js
  *   /src/modules/invoicing/ar-aging.js
  *   /src/modules/invoicing/billing-admin.js
