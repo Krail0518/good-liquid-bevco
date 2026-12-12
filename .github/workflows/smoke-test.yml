@@ -47,6 +47,10 @@ jobs:
           # jsPDF for tests/warehouse.test.cjs: the same version the CRM loads
           # from cdnjs, installed here so the test runs without the CDN.
           npm install jspdf@2.5.1 >/dev/null 2>&1
+          # tests/ingredients.test.cjs: the QR library the CRM loads from
+          # jsDelivr (same version, so the pinned SRI hash is checked against
+          # it) and a QR reader to decode the printed labels.
+          npm install qrcode-generator@1.4.4 jsqr@1.4.0 >/dev/null 2>&1
           # Download the Chromium browser Playwright will drive.
           npx playwright install chromium
 
@@ -389,6 +393,15 @@ jobs:
           NODE_PATH: /tmp/pw/node_modules
           REPO_ROOT: ${{ github.workspace }}
         run: node tests/warehouse.test.cjs
+
+      # Ingredients: the record a QR scan opens, use against a job reservation,
+      # receiving 3 identical containers, labels whose QR decodes to the live
+      # record, the job dashboard statuses and the /?ing= deep link.
+      - name: Run ingredients test
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+          REPO_ROOT: ${{ github.workspace }}
+        run: node tests/ingredients.test.cjs
 
       # Invoice builder: ticking the 12-count case tray makes every case on the
       # canning rows 12 cans, so $/case, cans, per-can add-ons and pallets follow.

@@ -235,7 +235,15 @@ for (const [label, re] of FORBIDDEN) {
 // Instrument filter redraw the list (rows built by rowHtml with esc() on each
 // value). tests/compliance-print.test.cjs puts markup in an equipment name
 // and a calibration reference and asserts it renders as text.
-const SINK_BUDGET = 645;
+// 2026-12-11: 645 -> 647. Ingredients (src/modules/inventory/ingredients.js):
+// putHtml(), the module's ONE innerHTML assignment, which every render and
+// overlay goes through (ingredient names, supplier lots, notes and client
+// names all go through esc() first), and the QR label popup's document.write
+// (same pattern as compliance-print.js; every value through esc(), the QR is
+// an SVG path built from the module matrix). tests/ingredients.test.cjs puts
+// markup in an ingredient, a client, a note and a history line and asserts it
+// renders as text.
+const SINK_BUDGET = 647;
 let sinkCount = 0;
 const RAW = /\.(innerHTML|outerHTML)\s*(=|\+=)|insertAdjacentHTML\s*\(|document\.write(ln)?\s*\(/;
 for (const f of files) {
