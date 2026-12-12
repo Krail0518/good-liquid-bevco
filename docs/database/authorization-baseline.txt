@@ -6,6 +6,7 @@
 # grant, a function's security mode/search_path/ACL, or a storage bucket.
 BUCKET   client-docs | public=f
 BUCKET   compliance-photos | public=f
+BUCKET   ingredient-docs | public=f
 BUCKET   sales-decks | public=f
 BUCKET   warehouse-docs | public=f
 FUNC     public.admin_set_user_password(target_email text, new_password text) | secdef=t | search_path=public, auth | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
@@ -101,6 +102,19 @@ FUNC     public.gl_storage_object_is_record(p_name text) | secdef=t | search_pat
 FUNC     public.gl_storage_object_referenced(p_name text) | secdef=t | search_path=pg_catalog, pg_temp | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
 FUNC     public.gl_tour_intake_submit(p jsonb) | secdef=t | search_path=public | acl=postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres
 FUNC     public.handle_new_user() | secdef=t | search_path=public | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_after_container_insert() | secdef=f | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_after_container_update() | secdef=f | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_apply_event() | secdef=t | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_container_reserved(p_container uuid) | secdef=t | search_path=public, pg_temp | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
+FUNC     public.ing_events_append_only() | secdef=f | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_guard_allocation() | secdef=f | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_guard_container() | secdef=f | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_guard_event() | secdef=f | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_guard_requirement() | secdef=f | search_path=public, pg_temp | acl=postgres=X/postgres,service_role=X/postgres
+FUNC     public.ing_ingredient_key(t text) | secdef=f | search_path=pg_catalog | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
+FUNC     public.ing_inspection_text(p_identity boolean, p_slip boolean, p_cond boolean, p_coa boolean, p_override text) | secdef=f | search_path=pg_catalog | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
+FUNC     public.ing_open_reserved(p_container uuid) | secdef=t | search_path=public, pg_temp | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
+FUNC     public.ing_unit_dim(u text) | secdef=f | search_path=pg_catalog | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
 FUNC     public.is_admin_user() | secdef=t | search_path=public | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
 FUNC     public.is_gl_staff() | secdef=t | search_path=public | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
 FUNC     public.is_staff_user() | secdef=t | search_path=public | acl=postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres
@@ -211,6 +225,12 @@ GRANT    public.gmp_templates | anon | SELECT
 GRANT    public.gmp_templates | authenticated | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 GRANT    public.hold_tags | anon | SELECT
 GRANT    public.hold_tags | authenticated | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+GRANT    public.ing_allocations | authenticated | DELETE,SELECT
+GRANT    public.ing_containers | authenticated | SELECT
+GRANT    public.ing_documents | authenticated | SELECT
+GRANT    public.ing_events | authenticated | SELECT
+GRANT    public.ing_locations | authenticated | INSERT,SELECT,UPDATE
+GRANT    public.ing_requirements | authenticated | DELETE,INSERT,SELECT,UPDATE
 GRANT    public.inspector_tokens | authenticated | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 GRANT    public.internal_audits | anon | SELECT
 GRANT    public.internal_audits | authenticated | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
@@ -638,6 +658,20 @@ POLICY   public.hold_tags | hold_tags staff insert | PERMISSIVE | {authenticated
 POLICY   public.hold_tags | hold_tags staff select | PERMISSIVE | {authenticated} | SELECT | using=is_staff_user() | check=-
 POLICY   public.hold_tags | hold_tags staff update | PERMISSIVE | {authenticated} | UPDATE | using=is_staff_user() | check=is_staff_user()
 POLICY   public.hold_tags | hold_tags super delete | PERMISSIVE | {authenticated} | DELETE | using=is_super_user() | check=-
+POLICY   public.ing_allocations | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_allocations | gl warehouse guard | RESTRICTIVE | {authenticated} | ALL | using=(NOT gl_is_warehouse()) | check=(NOT gl_is_warehouse())
+POLICY   public.ing_allocations | ing_allocations staff all | PERMISSIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_containers | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_containers | ing_containers staff all | PERMISSIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_documents | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_documents | ing_documents staff all | PERMISSIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_events | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_events | ing_events staff all | PERMISSIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_locations | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_locations | ing_locations staff all | PERMISSIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_requirements | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.ing_requirements | gl warehouse guard | RESTRICTIVE | {authenticated} | ALL | using=(NOT gl_is_warehouse()) | check=(NOT gl_is_warehouse())
+POLICY   public.ing_requirements | ing_requirements staff all | PERMISSIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.inspector_tokens | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=-
 POLICY   public.inspector_tokens | gl viewer no delete | RESTRICTIVE | {authenticated} | DELETE | using=(NOT gl_is_viewer()) | check=-
 POLICY   public.inspector_tokens | gl viewer no insert | RESTRICTIVE | {authenticated} | INSERT | using=- | check=(NOT gl_is_viewer())
@@ -947,6 +981,8 @@ POLICY   storage.objects | client-docs referenced-object delete guard | RESTRICT
 POLICY   storage.objects | client-docs referenced-object update guard | RESTRICTIVE | {authenticated} | UPDATE | using=((bucket_id <> 'client-docs'::text) OR (NOT gl_storage_object_is_record(name))) | check=-
 POLICY   storage.objects | client-docs staff all | PERMISSIVE | {authenticated} | ALL | using=((bucket_id = 'client-docs'::text) AND is_gl_staff()) | check=((bucket_id = 'client-docs'::text) AND is_gl_staff())
 POLICY   storage.objects | compliance-photos staff all | PERMISSIVE | {authenticated} | ALL | using=((bucket_id = 'compliance-photos'::text) AND is_gl_staff()) | check=((bucket_id = 'compliance-photos'::text) AND is_gl_staff())
+POLICY   storage.objects | ingredient-docs staff read | PERMISSIVE | {authenticated} | SELECT | using=((bucket_id = 'ingredient-docs'::text) AND is_gl_staff()) | check=-
+POLICY   storage.objects | ingredient-docs staff upload | PERMISSIVE | {authenticated} | INSERT | using=- | check=((bucket_id = 'ingredient-docs'::text) AND is_gl_staff())
 POLICY   storage.objects | sales-decks admin writes (delete) | RESTRICTIVE | {authenticated} | DELETE | using=((bucket_id <> 'sales-decks'::text) OR (is_gl_staff() AND is_admin_user())) | check=-
 POLICY   storage.objects | sales-decks admin writes (insert) | RESTRICTIVE | {authenticated} | INSERT | using=- | check=((bucket_id <> 'sales-decks'::text) OR (is_gl_staff() AND is_admin_user()))
 POLICY   storage.objects | sales-decks admin writes (update) | RESTRICTIVE | {authenticated} | UPDATE | using=((bucket_id <> 'sales-decks'::text) OR (is_gl_staff() AND is_admin_user())) | check=((bucket_id <> 'sales-decks'::text) OR (is_gl_staff() AND is_admin_user()))
@@ -1012,6 +1048,12 @@ RLS      public.gmp_documents | enabled=t
 RLS      public.gmp_task_defs | enabled=t
 RLS      public.gmp_templates | enabled=t
 RLS      public.hold_tags | enabled=t
+RLS      public.ing_allocations | enabled=t
+RLS      public.ing_containers | enabled=t
+RLS      public.ing_documents | enabled=t
+RLS      public.ing_events | enabled=t
+RLS      public.ing_locations | enabled=t
+RLS      public.ing_requirements | enabled=t
 RLS      public.inspector_tokens | enabled=t
 RLS      public.internal_audits | enabled=t
 RLS      public.inventory | enabled=t
