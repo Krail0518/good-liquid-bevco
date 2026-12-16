@@ -79,6 +79,10 @@ jobs:
       - name: Run inbound-alert-gaps unit tests
         run: node tests/inbound-alert-gaps.test.mjs
 
+      # Unsent Gmail drafts must never be logged as delivered emails.
+      - name: Run gmail-drafts unit tests
+        run: node tests/gmail-drafts.test.mjs
+
       # Automatic sales deck for website quote requests: the approved email
       # text and its escaping, once per prospect, the deck picker that never
       # sends another client's confidential pricing, and the function /

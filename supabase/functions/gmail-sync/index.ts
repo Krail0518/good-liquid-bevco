@@ -28,7 +28,17 @@
 // REQUEST (POST JSON, all optional):
 //   { days?: number,        // how far back to look (default 30, max 365)
 //     max?: number,         // max Gmail messages to scan (default 150, max 500)
-//     email?: string }      // sync just this one address (fast, on-demand)
+//     email?: string,       // sync just this one address (fast, on-demand)
+//     recheck?: 'report'|'apply' }  // see DRAFT RECHECK below; no sync is run
+//
+// DRAFTS are never imported: they are excluded from the search and, as a
+// second check, skipped by label (_shared/gmail-drafts.mjs).
+//
+// DRAFT RECHECK: drafts WERE imported until 2026-12-16. recheck looks at the
+// synced outbound rows of the last `days` days and asks Gmail about each one.
+// 'report' only lists the rows that are drafts or no longer exist; 'apply'
+// moves them to email_log_removed (restorable, see the rollback note in
+// migration 20261011230000).
 //
 // RESPONSE: { ok, scanned, matched, inserted, skipped, contacts }
 //
@@ -60,7 +70,8 @@ import { isCronCall } from '../_shared/cron-auth.ts';
 import { redactSignLinks } from '../_shared/token-links.ts';
 import { logNotification } from '../_shared/alert-delivery.ts';
 import { selectReplyAlerts } from '../_shared/inbound-alarms.mjs';
-import { findExistingEmail } from '../_shared/email-dedup.mjs';
+import { findExistingEmail, isGmailId } from '../_shared/email-dedup.mjs';
+import { NO_DRAFTS, classifyStored, isDraft } from '../_shared/gmail-drafts.mjs';
 
 // ALERTS FOR CLIENT REPLIES
 // This function imported client and lead replies into email_log and told
@@ -180,6 +191,76 @@ function header(headers: { name: string; value: string }[], name: string): strin
 // wrappers. Storing all of that made the correspondence popup unreadable after
 // the first few lines. We keep the new message and drop the tail.
 
+// Finds synced outbound rows that are not sent emails (see DRAFT RECHECK at the
+// top). Rows the CRM logged itself are left alone: those carry a template name
+// or a status other than 'delivered'.
+// deno-lint-ignore no-explicit-any
+async function recheckDrafts(supa: any, gFetch: (p: string) => Promise<Response>, days: number, apply: boolean): Promise<Response> {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const rows: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += 1000) {
+    const res = await supa.from('email_log').select('*')
+      .eq('direction', 'outbound').eq('status', 'delivered').is('template_name', null)
+      .gte('sent_at', since).order('sent_at', { ascending: false }).order('id').range(from, from + 999);
+    if (res.error) return errorResponse('Could not read email_log: ' + res.error.message, 500);
+    rows.push(...(res.data || []));
+    if ((res.data || []).length < 1000) break;
+  }
+  const synced = rows.filter((r) => isGmailId(r.mailgun_id));
+
+  // One cheap listing of every real message first, so only the rows missing
+  // from it need an individual lookup. The lookup decides, not the listing.
+  const real = new Set<string>();
+  let pageToken = '';
+  for (let page = 0; page < 40; page++) {
+    const res = await gFetch(`/messages?maxResults=500&includeSpamTrash=true&q=${encodeURIComponent(`newer_than:${days + 1}d ${NO_DRAFTS}`)}` +
+      (pageToken ? `&pageToken=${pageToken}` : ''));
+    if (!res.ok) return errorResponse(`Gmail list failed ${res.status}`, 502);
+    const j = await res.json();
+    for (const m of j.messages || []) real.add(String(m.id));
+    pageToken = j.nextPageToken || '';
+    if (!pageToken) break;
+  }
+
+  const suspects = synced.filter((r) => !real.has(String(r.mailgun_id)));
+  const found: { row: Record<string, unknown>; kind: string }[] = [];
+  let unanswered = 0;
+  for (let i = 0; i < suspects.length; i += 10) {
+    await Promise.all(suspects.slice(i, i + 10).map(async (row) => {
+      const res = await gFetch(`/messages/${row.mailgun_id}?format=minimal`);
+      const msg = res.ok ? await res.json() : (await res.body?.cancel(), null);
+      if (!res.ok && res.status !== 404) unanswered++;
+      const kind = classifyStored(res.status, msg);
+      if (kind !== 'keep') found.push({ row, kind });
+    }));
+  }
+
+  let moved = 0;
+  if (apply) {
+    for (let i = 0; i < found.length; i += 100) {
+      const batch = found.slice(i, i + 100);
+      // Copy first, delete second: a failure in between leaves a spare copy,
+      // never a lost row.
+      const cp = await supa.from('email_log_removed').upsert(batch.map((f) => ({
+        id: f.row.id, row_data: f.row, reason: 'unsent draft logged as delivered',
+      })), { onConflict: 'id' }).select('id');
+      if (cp.error || cp.data?.length !== batch.length) {
+        return errorResponse(`Stopped after moving ${moved}: ${cp.error?.message || 'copy incomplete'}`, 500);
+      }
+      const del = await supa.from('email_log').delete().in('id', batch.map((f) => f.row.id)).select('id');
+      if (del.error || !del.data?.length) {
+        return errorResponse(`Stopped after moving ${moved}: ${del.error?.message || 'no rows deleted'}`, 500);
+      }
+      moved += del.data.length;
+    }
+  }
+  return jsonResponse({
+    ok: true, recheck: apply ? 'apply' : 'report', days, checked: synced.length, unanswered, moved,
+    drafts: found.filter((f) => f.kind === 'draft').map((f) => f.row.id),
+    gone: found.filter((f) => f.kind === 'gone').map((f) => f.row.id),
+  });
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   const pre = handlePreflight(req);
   if (pre) return pre;
@@ -218,6 +299,15 @@ Deno.serve(async (req: Request): Promise<Response> => {
     Deno.env.get('SUPABASE_URL')!,
     Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
   );
+
+  if (body.recheck === 'report' || body.recheck === 'apply') {
+    let token: string;
+    try { token = await getAccessToken(); }
+    catch (e) { return errorResponse('Gmail token error: ' + String(e), 500); }
+    return await recheckDrafts(supa,
+      (path) => fetch(GMAIL_API + path, { headers: { Authorization: `Bearer ${token}` } }),
+      days, body.recheck === 'apply');
+  }
 
   // ── 1) Known contacts: clients (primary + additional) and pipeline leads ──
   // Map address → client id so inbound rows can be linked to the client row.
@@ -288,7 +378,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // matches every sender at that domain), so a lead who wrote from a second
   // address at the same company still gets pulled in. For a full sync, scan
   // recent mail and filter locally against `contacts` / `domainOwner`.
-  let q = `newer_than:${days}d -in:chats`;
+  let q = `newer_than:${days}d -in:chats ${NO_DRAFTS}`;
   if (isOnly) {
     const terms: string[] = [];
     for (const a of onlyEmails)    terms.push(`from:${a}`, `to:${a}`);
@@ -336,6 +426,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const mRes = await gFetch(`/messages/${id}?format=full`);
     if (!mRes.ok) continue;
     const msg = await mRes.json();
+    if (isDraft(msg)) continue;
     scanned++;
     const headers = msg.payload?.headers || [];
     const fromAddrs = addressesIn(header(headers, 'From'));
