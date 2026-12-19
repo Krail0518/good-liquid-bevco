@@ -16,6 +16,12 @@
     if(!inv){ alert('Invoice not found.'); return false; }
 
     var label = inv.id + (inv.clientName ? ' — ' + inv.clientName : '');
+    // Paid or part-paid invoices are never deleted; the database refuses it
+    // (invoices_block_paid_delete). Say so before asking to confirm.
+    if(inv.status === 'paid' || inv.status === 'partial' || Number(inv.paidAmount) > 0){
+      alert('Invoice ' + inv.id + ' has payments recorded, so it cannot be deleted.\n\nOpen the invoice and use 🚫 Void instead.');
+      return false;
+    }
     if(!opts.skipConfirm){
       var msg = 'Delete invoice ' + label + '?\n\nThis cannot be undone.';
       if(inv.status === 'paid') msg = '⚠ This invoice is marked PAID.\n\n' + msg + '\n\nIf this was already paid out, deleting it will remove the revenue from reports.';
@@ -48,7 +54,7 @@
           // its FK cascades from invoices, so any invoice with payment history
           // is refused ("invoice_payments is append-only"). That is deliberate:
           // payment records are kept for the books. Void retires it instead.
-          var paymentHistory = /append-only|invoice_payments/i.test(q.error.message || '');
+          var paymentHistory = /append-only|invoice_payments|payments recorded/i.test(q.error.message || '');
           alert(paymentHistory
             ? 'Invoice ' + inv.id + ' has payment history, which is kept permanently for the books, so it cannot be deleted.\n\nOpen the invoice and use 🚫 Void instead.'
             : 'The server refused to delete invoice ' + inv.id + ':\n\n' + q.error.message + '\n\nNothing was deleted.');
@@ -95,7 +101,11 @@
   function injectDeleteBtn(){
     var detailHeader = document.querySelector('#inv-detail > div:first-child');
     if(!detailHeader) return;
-    if(detailHeader.querySelector('.gl-del-inv-btn')) return;
+    var existing = detailHeader.querySelector('.gl-del-inv-btn');
+    var cur = (window.invoices || []).find(function(i){ return i.id === window.currentInvId || i.supaId === window.currentInvId; });
+    var paid = !!cur && (cur.status === 'paid' || cur.status === 'partial' || Number(cur.paidAmount) > 0);
+    if(existing){ existing.style.display = paid ? 'none' : ''; return; }
+    if(paid) return;
     var btn = document.createElement('button');
     btn.className = 'cbtn gl-del-inv-btn';
     btn.setAttribute('style','background:rgba(231,76,60,.12);border:1px solid rgba(231,76,60,.4);color:#ff8579');

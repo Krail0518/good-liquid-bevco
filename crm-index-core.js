@@ -1281,7 +1281,9 @@ function renderInvoices(){
       ${(i.status==='paid'||i.status==='overdue')?`<button class="cbtn" style="font-size:10px;padding:3px 7px" data-gl-action="quickUnpaid" data-gl-arg1="${esc(i.id)}" title="${i.status==='paid'?'Mark unpaid — returns the invoice to pending and clears the recorded payment':'Clear the overdue flag — returns the invoice to pending'}">↩ ${i.status==='paid'?'Unpaid':'Pending'}</button>`:''}
       ${effectiveInvoiceStatus(i)==='overdue'?`<button class="cbtn" style="font-size:10px;padding:3px 7px;background:rgba(245,200,66,.12);border-color:rgba(245,200,66,.35);color:#f5c842" data-gl-action="sendInvoiceSmsReminder" data-gl-arg1="${esc(i.id)}" title="Send SMS reminder">📱</button>`:''}
       <button class="cbtn" style="font-size:10px;padding:3px 7px" data-gl-action="viewInvoice" data-gl-arg1="${esc(i.id)}">👁</button>
-      <button class="cbtn" style="font-size:10px;padding:3px 7px;background:rgba(231,76,60,.1);border-color:rgba(231,76,60,.35);color:#ff8579" data-gl-action="deleteInvoice" data-gl-arg1="${esc(i.id)}" title="Delete invoice">🗑</button>
+      ${/* A paid or part-paid invoice can never be deleted (the database
+            refuses it: invoices_block_paid_delete). Void it instead. */''}
+      ${(i.status!=='paid'&&i.status!=='partial'&&!(Number(i.paidAmount)>0))?`<button class="cbtn" style="font-size:10px;padding:3px 7px;background:rgba(231,76,60,.1);border-color:rgba(231,76,60,.35);color:#ff8579" data-gl-action="deleteInvoice" data-gl-arg1="${esc(i.id)}" title="Delete invoice">🗑</button>`:''}
     </div></td>
   </tr>`).join('');
   renderInvBulkBar();
