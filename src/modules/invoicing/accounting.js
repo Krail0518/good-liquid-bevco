@@ -124,13 +124,30 @@
       var reason = prompt('Reason for voiding this invoice:');
       if (reason === null) return;
       if (!reason.trim()) { notify('Please enter a void reason.', 'error'); return; }
-      if (!confirm('Void invoice ' + invId + '? This cannot be undone.')) return;
+      // A void must leave the payment ledger at zero (gl_guard_invoice_paid_state
+      // refuses 'voided' while payments net above zero), so an invoice with
+      // money recorded against it has those payments reversed first. The
+      // reversal is an appended ledger row, never a delete: history is kept.
+      var paidSoFar = Number(inv.paidAmount) || 0;
+      var hasPayments = paidSoFar > 0 || inv.status === 'paid' || inv.status === 'partial';
+      var msg = 'Void invoice ' + invId + '? This cannot be undone.';
+      if (hasPayments) msg = 'Invoice ' + invId + ' has payments recorded' + (paidSoFar > 0 ? ' (' + (window.glUsd ? window.glUsd(paidSoFar) : '$' + paidSoFar.toFixed(2)) + ')' : '') + '.\n\nVoiding it will first reverse those payments in the CRM ledger (the history is kept). This does not refund anyone: issue any refund in Stripe or your bank separately.\n\n' + msg;
+      if (!confirm(msg)) return;
       btn.disabled = true; btn.textContent = 'Voiding…';
+      if (hasPayments) {
+        var rev = await SB().rpc('gl_reverse_invoice_payments', { p_invoice_number: invId, p_reason: 'Voided: ' + reason.trim() });
+        var rv = (rev && rev.data) || {};
+        if (rev.error || rv.applied === false) {
+          notify('Could not reverse the payments, so the invoice was not voided: ' + (rev.error ? rev.error.message : (rv.reason || 'declined')), 'error');
+          btn.disabled = false; btn.innerHTML = '🚫 Void'; return;
+        }
+        inv.paidAmount = 0;
+      }
       var { data: voidRows, error } = await SB().from('invoices').update({
         status: 'voided', void_reason: reason.trim(), voided_at: new Date().toISOString()
       }).eq('invoice_number', invId).select();
-      if (error) { notify('Error: ' + error.message, 'error'); btn.disabled = false; btn.innerHTML = '🚫 Void'; return; }
-      if (Array.isArray(voidRows) && voidRows.length === 0) { notify('The server rejected the void (0 rows changed) — the invoice is unchanged.', 'error'); btn.disabled = false; btn.innerHTML = '🚫 Void'; return; }
+      if (error) { if (hasPayments) inv.status = 'pending'; notify((hasPayments ? 'The payments were reversed, but the server refused the void, so the invoice is now unpaid and not voided: ' : 'The server refused the void, so the invoice is unchanged: ') + error.message, 'error'); btn.disabled = false; btn.innerHTML = '🚫 Void'; return; }
+      if (!Array.isArray(voidRows) || voidRows.length === 0) { notify('The server rejected the void (0 rows changed) — the invoice is unchanged.', 'error'); btn.disabled = false; btn.innerHTML = '🚫 Void'; return; }
       if (inv) { inv.status = 'voided'; inv.void_reason = reason; inv.voided_at = new Date().toISOString(); }
       notify('Invoice voided.', 'success');
       detail.dataset.voidInjected = '';

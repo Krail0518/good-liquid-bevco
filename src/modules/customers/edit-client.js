@@ -34,18 +34,39 @@
         } else if(inv.supaId){
           q = await sb.from('invoices').delete().eq('id', inv.supaId).select();
         }
-        if(q && q.error){
+        // Never remove the invoice locally unless the DATABASE removed it.
+        // This used to offer "Remove from this session anyway?" on a server
+        // error; clicking OK hid the invoice until the next refresh, when it
+        // came straight back, so a refused delete looked like a working one.
+        if(!q){
+          alert('Could not delete ' + label + ': it has no invoice number or database id.');
+          return false;
+        }
+        if(q.error){
           console.warn('[GL] invoice delete: supabase error', q.error);
-          if(!confirm('Server reported: ' + q.error.message + '\n\nRemove from this session anyway?')) return false;
-        } else if(q && Array.isArray(q.data) && q.data.length === 0){
-          console.warn('[GL] invoice delete: 0 rows affected (likely RLS DELETE policy missing on invoices)');
-          alert('Could not delete on the server (RLS denied).\n\nRun the migration:\n  supabase/migrations/20260518000009_invoices_delete_policy.sql\n\nThe invoice has not been removed.');
+          // invoice_payments is append-only (invoice_payments_immutable), and
+          // its FK cascades from invoices, so any invoice with payment history
+          // is refused ("invoice_payments is append-only"). That is deliberate:
+          // payment records are kept for the books. Void retires it instead.
+          var paymentHistory = /append-only|invoice_payments/i.test(q.error.message || '');
+          alert(paymentHistory
+            ? 'Invoice ' + inv.id + ' has payment history, which is kept permanently for the books, so it cannot be deleted.\n\nOpen the invoice and use 🚫 Void instead.'
+            : 'The server refused to delete invoice ' + inv.id + ':\n\n' + q.error.message + '\n\nNothing was deleted.');
+          return false;
+        }
+        if(!Array.isArray(q.data) || q.data.length === 0){
+          console.warn('[GL] invoice delete: 0 rows affected (RLS denied)');
+          alert('The server did not delete invoice ' + inv.id + ' (permission denied). Nothing was deleted.');
           return false;
         }
       } catch(e){
         console.warn('[GL] invoice delete: supabase threw', e);
-        if(!confirm('Could not reach the server.\n\nRemove from this session anyway?')) return false;
+        alert('Could not reach the server, so invoice ' + inv.id + ' was not deleted. Check your connection and try again.');
+        return false;
       }
+    } else {
+      alert('Not connected to the database, so invoice ' + inv.id + ' was not deleted.');
+      return false;
     }
 
     // Remove from in-memory list.
