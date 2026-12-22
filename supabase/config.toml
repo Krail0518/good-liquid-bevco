@@ -90,3 +90,8 @@ verify_jwt = false
 # Public review-only customer terms; no customer identity is required.
 [functions.terms-and-conditions]
 verify_jwt = false
+
+# Sends a saved quote. Called by gl_send_quote() with the Vault held cron
+# secret (no JWT) or by an admin; both are checked in the function body.
+[functions.quote-send]
+verify_jwt = false

@@ -270,11 +270,15 @@
     return t==='bottling' ? BOTTLING_INCLUSIONS : t==='keg' ? KEG_INCLUSIONS : CANNING_INCLUSIONS;
   }
 
+  // Keep in step with STANDARD_TERMS in supabase/functions/_shared/quote-doc.mjs.
   var CANNING_TERMS = [
+    '<b>Shipping:</b> Shipping on cans, ends, case trays and PakTechs is not included. Shipping rates fluctuate, so the cost is set once the materials are ordered and is added to your invoice.',
+    '<b>Deposit:</b> A 50 percent production deposit is due to move forward and is non refundable. The balance is paid in full before product leaves our facility.',
     '<b>Ingredients:</b> Ingredient costs are not included and will be provided after we review your formula.',
+    '<b>Batching Fee:</b> A batching fee may apply depending on your final formula, confirmed once the formula is set.',
     '<b>Mixed Stock Keeping Units:</b> Stock Keeping Units may be combined to reach a volume pricing tier.',
     '<b>Changeover Fee:</b> A $125 changeover fee applies per product changeover, depending on the products being run.',
-    '<b>Materials:</b> Pricing above covers fill and services only. Cans, ingredients, and PakTech handles are quoted separately.',
+    '<b>Materials:</b> Only the materials listed above are included.',
     '<b>Pricing:</b> Pricing is subject to change based on specific formulation requirements.'
   ];
   var BOTTLING_TERMS = [
@@ -379,7 +383,7 @@
             '<input id="gl-qb-date" type="date" style="'+INP+'" value="'+todayDate+'">' +
           '</div>' +
           '<div><div style="'+LBL+'">VALID (DAYS)</div>' +
-            '<input id="gl-qb-valid" type="number" style="'+INP+'" value="30" min="1" max="180">' +
+            '<input id="gl-qb-valid" type="number" style="'+INP+'" value="7" min="1" max="7">' +
           '</div>' +
         '</div>' +
 
@@ -498,18 +502,12 @@
         requestLine = 'We\'ve reviewed your request and prepared a tailored production quote for your review.';
       }
 
-      /* If notes exist, acknowledge the specifics they mentioned */
-      var notesAck = opts.dealNotes
-        ? ' We\'ve gone through your project details and our pricing reflects what you\'re looking for — but we\'re happy to adjust volumes, formats, or add-ons to better fit your needs.'
-        : '';
-
       emailBodyEl.value =
         'Hi ' + greetName + ',\n\n' +
-        'Thank you for reaching out to Good Liquid Beverage Co. ' + requestLine + notesAck + '\n\n' +
-        'Please find your production quote attached. A detailed pricing summary is included at the bottom of this email for quick reference.\n\n' +
-        'We\'d love to schedule a call to walk you through the details and discuss your project further. Just reply here with a few times that work for you and we\'ll make it happen.\n\n' +
-        'Looking forward to working together!\n\n' +
-        'Best,\nMike Krail\nGood Liquid Beverage Co.\nmike@goodliquidbevco.com';
+        requestLine + '\n\n' +
+        'Your production quote is attached, and a pricing summary is at the bottom of this email. Shipping on materials is not included. That cost is set once the materials are ordered and is added to your invoice.\n\n' +
+        'To move forward, reply to this email to approve the quote.\n\n' +
+        'Mike Krail\nGood Liquid Bev Co';
     }
 
     /* ── Local state ──
@@ -1375,7 +1373,7 @@
       var packageFormat = ov.querySelector('#gl-qb-fmt').value;
       var quoteNumber  = ov.querySelector('#gl-qb-num').value.trim();
       var quoteDate    = ov.querySelector('#gl-qb-date').value;
-      var validDays    = parseInt(ov.querySelector('#gl-qb-valid').value)||30;
+      var validDays    = Math.min(7, Math.max(1, parseInt(ov.querySelector('#gl-qb-valid').value)||7));
       var notes        = ov.querySelector('#gl-qb-notes').value.trim();
 
       // Collect add-ons
