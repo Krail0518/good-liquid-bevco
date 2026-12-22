@@ -121,7 +121,7 @@
     if(!host) return;
     opts = opts || {};
     var dealId = opts.dealId || null, clientId = opts.clientId || null;
-    if(!dealId && !clientId){ host.innerHTML = ''; return; }
+    if(!dealId && !clientId){ host.textContent = ''; return; }
     if(!sb()){ host.innerHTML = '<div style="font-size:11px;color:#9aa7bd">Storage not ready.</div>'; return; }
 
     var title = '<div style="font-size:10px;letter-spacing:2px;color:var(--teal);margin-bottom:2px">📎 DOCUMENTS</div>' +
