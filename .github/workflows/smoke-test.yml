@@ -83,6 +83,11 @@ jobs:
       - name: Run gmail-drafts unit tests
         run: node tests/gmail-drafts.test.mjs
 
+      # Quotes go out in the one standard format: right sums, 7 days at most,
+      # and the builder and the sender carry the same terms.
+      - name: Run quote-send unit tests
+        run: node tests/quote-send.test.mjs
+
       # Automatic sales deck for website quote requests: the approved email
       # text and its escaping, once per prospect, the deck picker that never
       # sends another client's confidential pricing, and the function /
