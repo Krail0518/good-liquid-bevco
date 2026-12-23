@@ -1,7 +1,7 @@
 // quote-send: the standard quote is one layout, one set of terms, right sums.
 //   node tests/quote-send.test.mjs
 import fs from 'node:fs';
-import { quoteDoc, quoteHtml, coverText, STANDARD_TERMS, CANNING_INCLUSIONS } from '../supabase/functions/_shared/quote-doc.mjs';
+import { quoteDoc, quoteHtml, coverText, STANDARD_TERMS, CANNING_INCLUSIONS, PAKTECH_INCLUSION, TRAY_INCLUSION } from '../supabase/functions/_shared/quote-doc.mjs';
 let bad = 0;
 const check = (n, ok, d = '') => { console.log(`  ${ok ? 'PASS' : 'FAIL'}: ${n}${ok ? '' : ' ' + d}`); if (!ok) bad++; };
 const throws = (f) => { try { f(); return ''; } catch (e) { return e.message; } };
@@ -24,7 +24,19 @@ check('client text is escaped', quoteHtml(d).includes('Sample &lt;Brand&gt;') &&
 check('no dashes used as connectors in the cover email', !/[\u2013\u2014]| - /.test(coverText(d)));
 const builder = fs.readFileSync(new URL('../src/modules/quotes/quote-builder.js', import.meta.url), 'utf8');
 check('builder and sender carry the same terms', STANDARD_TERMS.every(([a, b]) => builder.includes(`<b>${a}:</b> ${b}`)));
-check('builder and sender carry the same inclusions', CANNING_INCLUSIONS.every((x) => builder.includes(`'${x}'`)));
+check('builder and sender carry the same inclusions', [...CANNING_INCLUSIONS, PAKTECH_INCLUSION, TRAY_INCLUSION].every((x) => builder.includes(`'${x}'`)));
+const pak = line('PakTech 4 pack carriers, sleek (shipping not included)', 2, 'box of 904', 149.16);
+const withPak = quoteDoc(row({ total: 4084.32, sections: [{ ...s, lines: [...s.lines, pak] }] })).inclusions;
+check('trays only: no PakTech promise', d.inclusions.includes(TRAY_INCLUSION) && !d.inclusions.some((x) => /paktech/i.test(x)));
+check('PakTechs priced: PakTech line shown', withPak.includes(PAKTECH_INCLUSION) && !withPak.includes(TRAY_INCLUSION));
+check('no trays or PakTechs: neither line', !quoteDoc(row({ total: 3456, sections: [{ ...s, lines: s.lines.slice(0, 1) }] })).inclusions.some((x) => /paktech|tray/i.test(x)));
+// The builder's own function, run as written.
+const cut = (a, b) => builder.slice(builder.indexOf(a), builder.indexOf(b));
+const incl = new Function(cut('var CANNING_INCLUSIONS', '// Keep in step with STANDARD_TERMS') + cut('var CANNING_ADDONS', 'function canningLineItems') + 'return inclusionsForSection;')();
+const canning = (o) => incl({ productType: 'canning', ...o }, []);
+check('builder: trays only', canning({ pkg: { tray24On: true } }).includes(TRAY_INCLUSION) && !canning({ pkg: { tray24On: true } }).includes(PAKTECH_INCLUSION));
+check('builder: PakTech ticked or typed', canning({ pkg: { tray24On: true, paktech4On: true } }).includes(PAKTECH_INCLUSION) && canning({ lines: [pak] }).includes(PAKTECH_INCLUSION));
+check('builder: bottling unchanged', incl({ productType: 'bottling' }, []).includes('Corking'));
 check('builder defaults to 7 days', /gl-qb-valid" type="number"[^>]*value="7"/.test(builder.replace(/'\+INP\+'/g, '')));
 const pdfSrc = fs.readFileSync(new URL('../supabase/functions/_shared/quote-pdf.mjs', import.meta.url), 'utf8');
 const docSrc = fs.readFileSync(new URL('../supabase/functions/_shared/quote-doc.mjs', import.meta.url), 'utf8');

@@ -255,7 +255,6 @@
     'Production labor and line supervision',
     'Standard batching and blending',
     'Can filling and seaming',
-    'PakTech application and packing',
     'Palletizing and stretch wrapping (labor)',
     'Standard CIP, sanitation, and changeovers',
     'Routine quality checks and normal utilities'
@@ -265,6 +264,22 @@
     'Tamper-evident shrink sleeving','Case and insert building'
   ];
   var KEG_INCLUSIONS = ['Automatic filling','Purging and sealing','CO₂ or Nitrogen','Palletizing'];
+
+  // The packing line follows what is on the quote. It used to list PakTechs on
+  // every canning quote, which promised them on jobs that only use trays.
+  // Keep in step with canningInclusions in supabase/functions/_shared/quote-doc.mjs.
+  var PAKTECH_INCLUSION = 'PakTech application and packing';
+  var TRAY_INCLUSION    = 'Packing cans into case trays';
+  function inclusionsForSection(sec, quoteLines){
+    var list = inclusionsForType(sec.productType);
+    if(list !== CANNING_INCLUSIONS) return list;
+    var pkg = sec.pkg || {};
+    var words = CANNING_ADDONS.filter(function(a){ return pkg[a.on]; }).map(function(a){ return a.label; })
+      .concat((sec.lines || []).concat(quoteLines || [])
+        .filter(function(l){ return Number(l.qty) > 0; }).map(function(l){ return l.desc; })).join('\n');
+    var packing = /pak ?tech|quad ?pak|6 ?pak\b/i.test(words) ? [PAKTECH_INCLUSION] : /\btrays?\b/i.test(words) ? [TRAY_INCLUSION] : [];
+    return list.slice(0, 3).concat(packing, list.slice(3));
+  }
 
   function inclusionsForType(t){
     return t==='bottling' ? BOTTLING_INCLUSIONS : t==='keg' ? KEG_INCLUSIONS : CANNING_INCLUSIONS;
@@ -1390,6 +1405,9 @@
       // The add-on checkboxes above belong to the SELECTED section, so read
       // them into that section before snapshotting. Every other section
       // already holds its own pkg/bpkg from when it was on screen.
+      var quoteLines = (state.launchLines || []).map(function(l){
+        return { desc: l.desc, qty: l.qty, unit: l.unit, rate: l.rate, launch: l.launch };
+      }).concat((state.quoteLines || []).filter(function(l){ return String(l.desc||'').trim(); }));
       var sections = state.sections.map(function(s){
         return {
           productType: s.productType,
@@ -1400,12 +1418,9 @@
           // Drop the blank rows that come from clicking "+ Custom Line" and
           // then thinking better of it.
           lines:       (s.lines || []).filter(function(l){ return String(l.desc||'').trim(); }),
-          inclusions:  inclusionsForType(s.productType)
+          inclusions:  inclusionsForSection(s, quoteLines)
         };
       });
-      var quoteLines = (state.launchLines || []).map(function(l){
-        return { desc: l.desc, qty: l.qty, unit: l.unit, rate: l.rate, launch: l.launch };
-      }).concat((state.quoteLines || []).filter(function(l){ return String(l.desc||'').trim(); }));
 
       return {
         sections:      sections,
@@ -1437,7 +1452,7 @@
         inclusions:    (function(){
           var seen = {}, out = [];
           sections.forEach(function(s){
-            inclusionsForType(s.productType).forEach(function(x){
+            s.inclusions.forEach(function(x){
               if(!seen[x]){ seen[x] = 1; out.push(x); }
             });
           });
