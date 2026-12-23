@@ -26,6 +26,9 @@ const builder = fs.readFileSync(new URL('../src/modules/quotes/quote-builder.js'
 check('builder and sender carry the same terms', STANDARD_TERMS.every(([a, b]) => builder.includes(`<b>${a}:</b> ${b}`)));
 check('builder and sender carry the same inclusions', CANNING_INCLUSIONS.every((x) => builder.includes(`'${x}'`)));
 check('builder defaults to 7 days', /gl-qb-valid" type="number"[^>]*value="7"/.test(builder.replace(/'\+INP\+'/g, '')));
+const pdfSrc = fs.readFileSync(new URL('../supabase/functions/_shared/quote-pdf.mjs', import.meta.url), 'utf8');
+const docSrc = fs.readFileSync(new URL('../supabase/functions/_shared/quote-doc.mjs', import.meta.url), 'utf8');
+check('house blue, no green, in every quote output', [pdfSrc, docSrc, builder].every((x) => !/0F6E56|f4fbf9/i.test(x) && /2563eb/.test(x) && /eaf1fe/.test(x)) && [docSrc, builder].every((x) => /gl-print-invoice-pdf\.css.*[\s\S]{0,80}gl-print-quote-colors\.css/.test(x)));
 const fn = fs.readFileSync(new URL('../supabase/functions/quote-send/index.ts', import.meta.url), 'utf8');
 check('admin or database caller only', /isCronCall\(req\)/.test(fn) && /role: 'admin'/.test(fn));
 check('test send is the default', /p\.test !== false/.test(fn));

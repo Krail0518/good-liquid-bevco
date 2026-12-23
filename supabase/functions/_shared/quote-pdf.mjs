@@ -1,6 +1,7 @@
 /*
  * quote-pdf.mjs: draws the standard quote page with pdf-lib. Same layout as
- * generateQuoteHTML in quote-builder.js and gl-print-invoice-pdf.css. The
+ * generateQuoteHTML in quote-builder.js and gl-print-invoice-pdf.css, in the
+ * house colors of gl-print-quote-colors.css (navy, blue, pale blue). The
  * pdf-lib module is passed in so Deno and Node can each supply their own.
  */
 import { usd, rate, qty, longDate } from './quote-doc.mjs';
@@ -12,7 +13,7 @@ export async function quotePdf(doc, { PDFDocument, StandardFonts, rgb }) {
   pdf.setTitle(`Quote ${doc.number}`); pdf.setAuthor('Good Liquid Bev Co');
   const F = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
   const c = (h) => rgb(parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255);
-  const GREEN = c('0F6E56'), INK = c('1a1a1a'), GREY = c('666666'), LIGHT = c('888888'), RULE = c('e5e5e5'), PALE = c('f4fbf9'), WHITE = c('ffffff');
+  const NAVY = c('0f172a'), BLUE = c('2563eb'), INK = c('1a1a1a'), GREY = c('666666'), LIGHT = c('888888'), RULE = c('e5e5e5'), PALE = c('eaf1fe'), WHITE = c('ffffff');
   const W = 612, H = 792, L = 48, R = W - 48, BOTTOM = 56;
   let page, y;
   const add = () => { page = pdf.addPage([W, H]); y = H - 48; };
@@ -30,11 +31,11 @@ export async function quotePdf(doc, { PDFDocument, StandardFonts, rgb }) {
   };
 
   add();
-  text('GOOD LIQUID BEV CO', L, y - 14, 18, B, GREEN);
+  text('GOOD LIQUID BEV CO', L, y - 14, 18, B, NAVY);
   text('2011 51st Ave E, Unit 100 \u00B7 Palmetto, FL 34221', L, y - 28, 8.5, F, GREY);
   text('Mike@GoodLiquid.com \u00B7 (803) 493-5065', L, y - 40, 8.5, F, GREY);
-  right('QUOTE', R, y - 16, 22, B); right(doc.number, R, y - 34, 11, B, GREEN);
-  y -= 54; page.drawRectangle({ x: L, y, width: R - L, height: 2.2, color: GREEN }); y -= 24;
+  right('QUOTE', R, y - 16, 22, B); right(doc.number, R, y - 34, 11, B, BLUE);
+  y -= 54; page.drawRectangle({ x: L, y, width: R - L, height: 2.2, color: NAVY }); y -= 24;
 
   text('PREPARED FOR', L, y, 7.5, F, LIGHT); right('QUOTE DETAILS', R, y, 7.5, F, LIGHT);
   let ly = y - 16, ry = y - 16;
@@ -46,7 +47,7 @@ export async function quotePdf(doc, { PDFDocument, StandardFonts, rgb }) {
 
   const QX = 352, UX = 474, AX = R - 10, DW = 262;
   const header = () => {
-    page.drawRectangle({ x: L, y: y - 24, width: R - L, height: 24, color: GREEN });
+    page.drawRectangle({ x: L, y: y - 24, width: R - L, height: 24, color: NAVY });
     text('Description', L + 10, y - 16, 9, B, WHITE); right('Qty', QX, y - 16, 9, B, WHITE);
     right('Unit Price', UX, y - 16, 9, B, WHITE); right('Amount', AX, y - 16, 9, B, WHITE); y -= 24;
   };
@@ -54,7 +55,7 @@ export async function quotePdf(doc, { PDFDocument, StandardFonts, rgb }) {
     need(90); header();
     if (g.label) {
       page.drawRectangle({ x: L, y: y - 22, width: R - L, height: 22, color: PALE });
-      text(g.label.toUpperCase(), L + 10, y - 15, 8.5, B, GREEN); y -= 22;
+      text(g.label.toUpperCase(), L + 10, y - 15, 8.5, B, BLUE); y -= 22;
     }
     for (const l of g.items) {
       const d = wrap(l.desc, DW, 10), h = d.length * 13 + 10;
@@ -66,7 +67,7 @@ export async function quotePdf(doc, { PDFDocument, StandardFonts, rgb }) {
       right(rate(l.rate), UX - uw, y - 15, 10); right(usd(l.total), AX, y - 15, 10, B);
       y -= h; page.drawRectangle({ x: L, y, width: R - L, height: 0.6, color: RULE });
     }
-    need(34); text(g.totalLabel, L + 10, y - 22, 13, B, GREEN); right(usd(g.total), AX, y - 22, 13, B, GREEN); y -= 42;
+    need(34); text(g.totalLabel, L + 10, y - 22, 13, B, BLUE); right(usd(g.total), AX, y - 22, 13, B, BLUE); y -= 42;
   }
   text('All amounts USD.', L, y, 8, F, LIGHT); y -= 18;
 
@@ -79,13 +80,13 @@ export async function quotePdf(doc, { PDFDocument, StandardFonts, rgb }) {
     });
     const h = 32 + laid.reduce((a, r) => a + r.lines.length * 12 + 1, 0) + 6;
     need(h);
-    page.drawRectangle({ x: L, y: y - h, width: R - L, height: h, color: PALE, borderColor: GREEN, borderWidth: 0.8 });
-    text(title.toUpperCase(), x, y - 18, 8, B, GREEN);
+    page.drawRectangle({ x: L, y: y - h, width: R - L, height: h, color: PALE, borderColor: BLUE, borderWidth: 0.8 });
+    text(title.toUpperCase(), x, y - 18, 8, B, BLUE);
     let yy = y - 34;
     for (const r of laid) {
       if (check) {
-        page.drawLine({ start: { x, y: yy + 3 }, end: { x: x + 3, y: yy }, thickness: 1.4, color: GREEN });
-        page.drawLine({ start: { x: x + 3, y: yy }, end: { x: x + 8, y: yy + 7 }, thickness: 1.4, color: GREEN });
+        page.drawLine({ start: { x, y: yy + 3 }, end: { x: x + 3, y: yy }, thickness: 1.4, color: BLUE });
+        page.drawLine({ start: { x: x + 3, y: yy }, end: { x: x + 8, y: yy + 7 }, thickness: 1.4, color: BLUE });
       }
       r.lines.forEach((s, i) => {
         if (i === 0 && r.b) { text(r.b, tx, yy, 9.5, B); text(s.slice(clean(r.b).length).trimStart(), tx + B.widthOfTextAtSize(clean(r.b) + ' ', 9.5), yy, 9.5); }
