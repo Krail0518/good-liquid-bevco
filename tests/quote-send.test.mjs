@@ -37,6 +37,7 @@ const canning = (o) => incl({ productType: 'canning', ...o }, []);
 check('builder: trays only', canning({ pkg: { tray24On: true } }).includes(TRAY_INCLUSION) && !canning({ pkg: { tray24On: true } }).includes(PAKTECH_INCLUSION));
 check('builder: PakTech ticked or typed', canning({ pkg: { tray24On: true, paktech4On: true } }).includes(PAKTECH_INCLUSION) && canning({ lines: [pak] }).includes(PAKTECH_INCLUSION));
 check('builder: bottling unchanged', incl({ productType: 'bottling' }, []).includes('Corking'));
+check('standard batching limit in the terms, the list and both emails', /two ingredients, one of them liquid/.test(coverText(d)) && d.terms.some(([k, v]) => k === 'Batching Fee' && /two ingredients, one of them liquid/.test(v)) && d.inclusions.some((x) => /two ingredients/.test(x)) && builder.split('two ingredients, one of them liquid').length === 4);
 check('builder defaults to 7 days', /gl-qb-valid" type="number"[^>]*value="7"/.test(builder.replace(/'\+INP\+'/g, '')));
 const pdfSrc = fs.readFileSync(new URL('../supabase/functions/_shared/quote-pdf.mjs', import.meta.url), 'utf8');
 const docSrc = fs.readFileSync(new URL('../supabase/functions/_shared/quote-doc.mjs', import.meta.url), 'utf8');
