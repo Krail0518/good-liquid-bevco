@@ -21,16 +21,28 @@ export const STANDARD_TERMS = [
   ['Pricing', 'Pricing is subject to change based on specific formulation requirements.'],
 ];
 
-// The canning list is fixed, the same as CANNING_INCLUSIONS in quote-builder.js.
+// The same list as CANNING_INCLUSIONS in quote-builder.js. The packing line is
+// added by canningInclusions, because it depends on what is on the quote.
 export const CANNING_INCLUSIONS = [
   'Production labor and line supervision',
   'Standard batching and blending',
   'Can filling and seaming',
-  'PakTech application and packing',
   'Palletizing and stretch wrapping (labor)',
   'Standard CIP, sanitation, and changeovers',
   'Routine quality checks and normal utilities',
 ];
+
+export const PAKTECH_INCLUSION = 'PakTech application and packing';
+export const TRAY_INCLUSION = 'Packing cans into case trays';
+
+/** Never lists PakTechs unless they are priced. Options that pack differently list both. */
+export function canningInclusions(groups) {
+  const packing = groups.map((g) => {
+    const words = g.items.filter((l) => l.qty > 0).map((l) => l.desc).join('\n');
+    return /pak ?tech|quad ?pak|6 ?pak\b/i.test(words) ? PAKTECH_INCLUSION : /\btrays?\b/i.test(words) ? TRAY_INCLUSION : '';
+  }).filter(Boolean);
+  return [...CANNING_INCLUSIONS.slice(0, 3), ...new Set(packing), ...CANNING_INCLUSIONS.slice(3)];
+}
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const cents = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -90,7 +102,7 @@ export function quoteDoc(q, contactName = '') {
     date: q.quote_date, validUntil: addDays(q.quote_date, days),
     formats: [...new Set(sections.map((s) => formatLabel(s.format)).filter(Boolean))].join(', ') || formatLabel(q.package_format),
     options, groups,
-    inclusions: (q.product_type || 'canning') === 'canning' ? CANNING_INCLUSIONS.slice() : (q.inclusions || []).map(String),
+    inclusions: (q.product_type || 'canning') === 'canning' ? canningInclusions(groups) : (q.inclusions || []).map(String),
     terms,
   };
 }
