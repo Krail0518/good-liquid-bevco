@@ -118,14 +118,14 @@ export function textToHtml(text) {
 /** Saved to quotes.pdf_html so the CRM's PDF button shows the same standard page. */
 export function quoteHtml(doc) {
   const site = 'https://goodliquidbevco.com';
-  const box = 'margin-top:24px;padding:14px 18px;background:#f4fbf9;border:1px solid #0F6E56;border-radius:8px;font-size:13px;line-height:1.6';
-  const head = 'font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#0F6E56;margin-bottom:8px;font-weight:700';
-  const group = 'font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#0F6E56;font-weight:700;background:#f4fbf9;padding:10px 16px';
+  const box = 'margin-top:24px;padding:14px 18px;background:#eaf1fe;border:1px solid #2563eb;border-radius:8px;font-size:13px;line-height:1.6';
+  const head = 'font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#2563eb;margin-bottom:8px;font-weight:700';
+  const group = 'font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#2563eb;font-weight:700;background:#eaf1fe;padding:10px 16px';
   const tables = doc.groups.map((g) => '<table><thead><tr><th>Description</th><th style="text-align:center">Qty</th><th style="text-align:right">Unit Price</th><th style="text-align:right">Amount</th></tr></thead><tbody>' +
     (g.label ? `<tr><td colspan="4" style="${group}">${esc(g.label)}</td></tr>` : '') +
     g.items.map((l) => `<tr><td>${esc(l.desc)}</td><td style="text-align:center">${qty(l.qty)}</td><td style="text-align:right">${rate(l.rate)}${l.unit ? `<span style="font-size:10px;color:#888;margin-left:4px">/${esc(l.unit)}</span>` : ''}</td><td style="text-align:right;font-weight:700">${usd(l.total)}</td></tr>`).join('') +
     `<tr class="total-row"><td colspan="3">${esc(g.totalLabel)}</td><td style="text-align:right">${usd(g.total)}</td></tr></tbody></table>`).join('');
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(doc.number)}, Good Liquid Bev Co</title><link rel="stylesheet" href="${site}/gl-print-invoice-pdf.css"></head><body>` +
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(doc.number)}, Good Liquid Bev Co</title><link rel="stylesheet" href="${site}/gl-print-invoice-pdf.css"><link rel="stylesheet" href="${site}/gl-print-quote-colors.css"></head><body>` +
     '<div class="header"><div><div class="brand">GOOD LIQUID BEV CO</div><div class="brand-sub">2011 51st Ave E, Unit 100 · Palmetto, FL 34221</div><div class="brand-sub">Mike@GoodLiquid.com · (803) 493-5065</div></div>' +
     `<div><div class="inv-title">QUOTE</div><div class="inv-num">${esc(doc.number)}</div></div></div>` +
     `<div class="meta"><div class="meta-box"><h4>Prepared For</h4><p><strong>${esc(doc.client)}</strong>` +
@@ -133,7 +133,7 @@ export function quoteHtml(doc) {
     (doc.email ? `<br><span style="color:#666;font-size:12px">${esc(doc.email)}</span>` : '') +
     `</p></div><div class="meta-box" style="text-align:right"><h4>Quote Details</h4><p>Date: ${esc(doc.date)}<br>Valid until: ${esc(longDate(doc.validUntil))}<br>Format: ${esc(doc.formats)}</p></div></div>` +
     tables + '<div style="font-size:11px;color:#999;margin-top:-12px">All amounts USD.</div>' +
-    (doc.inclusions.length ? `<div style="${box}"><div style="${head}">What's Included</div>${doc.inclusions.map((s) => `<div style="padding:3px 0"><span style="color:#0F6E56;font-weight:700;margin-right:8px">&#10003;</span>${esc(s)}</div>`).join('')}</div>` : '') +
+    (doc.inclusions.length ? `<div style="${box}"><div style="${head}">What's Included</div>${doc.inclusions.map((s) => `<div style="padding:3px 0"><span style="color:#2563eb;font-weight:700;margin-right:8px">&#10003;</span>${esc(s)}</div>`).join('')}</div>` : '') +
     `<div style="${box}"><div style="${head}">Terms &amp; Notes</div>${doc.terms.map(([a, b]) => `<p style="margin:0 0 6px"><b>${esc(a)}:</b> ${esc(b)}</p>`).join('')}</div>` +
     '<div class="footer">Questions? Mike Krail, Sales &amp; Strategy · Mike@GoodLiquid.com · (803) 493-5065 · goodliquidbevco.com</div></body></html>';
 }

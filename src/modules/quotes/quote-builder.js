@@ -1825,7 +1825,7 @@
       return sec.format || (sec.productType === 'bottling' ? 'Bottling' : sec.productType === 'keg' ? 'Keg Filling' : 'Canning');
     }
 
-    var GROUP = 'font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#0F6E56;font-weight:700;background:#f4fbf9;padding:10px 16px';
+    var GROUP = 'font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#2563eb;font-weight:700;background:#eaf1fe;padding:10px 16px';
     function itemRows(items){
       return items.map(function(l){
         var unitLbl = l.unit ? '<span style="font-size:10px;color:#888;margin-left:4px">/'+esc(l.unit)+'</span>' : '';
@@ -1897,7 +1897,7 @@
     // ── What's included ──
     var incl = (data.inclusions || inclusionsForType(data.productType));
     var inclHtml = incl.map(function(s){
-      return '<div style="padding:3px 0"><span style="color:#0F6E56;font-weight:700;margin-right:8px">&#10003;</span>'+esc(s)+'</div>';
+      return '<div style="padding:3px 0"><span style="color:#2563eb;font-weight:700;margin-right:8px">&#10003;</span>'+esc(s)+'</div>';
     }).join('');
 
     // ── Terms ──
@@ -1917,8 +1917,8 @@
     })();
     if(data.notes) terms = terms.concat(['<b>Additional Notes:</b> '+esc(data.notes)]);
 
-    var BOX   = 'margin-top:24px;padding:14px 18px;background:#f4fbf9;border:1px solid #0F6E56;border-radius:8px;font-size:13px;line-height:1.6';
-    var BOXH  = 'font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#0F6E56;margin-bottom:8px;font-weight:700';
+    var BOX   = 'margin-top:24px;padding:14px 18px;background:#eaf1fe;border:1px solid #2563eb;border-radius:8px;font-size:13px;line-height:1.6';
+    var BOXH  = 'font-size:10px;letter-spacing:2px;text-transform:uppercase;color:#2563eb;margin-bottom:8px;font-weight:700';
 
     var formats = SECTIONS.map(function(sec){ return esc(secLabel(sec)); }).join(', ');
     var preparedFor = '<strong>'+esc(data.clientName||'')+'</strong>' +
@@ -1928,7 +1928,8 @@
     // Preview before the first save has no number yet — the database assigns it on save.
     var qref = data.quoteNumber || 'DRAFT';
     return '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>'+esc(qref)+' — Good Liquid Bev Co</title>' +
-    '<link rel="stylesheet" href="' + location.origin + '/gl-print-invoice-pdf.css"></head><body>' +
+    '<link rel="stylesheet" href="' + location.origin + '/gl-print-invoice-pdf.css">' +
+    '<link rel="stylesheet" href="' + location.origin + '/gl-print-quote-colors.css"></head><body>' +
     '<div class="header">' +
       '<div>' +
         '<div class="brand">GOOD LIQUID BEV CO</div>' +

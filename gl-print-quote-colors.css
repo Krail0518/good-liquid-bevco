@@ -1,0 +1,11 @@
+/* gl-print-quote-colors.css: house colors for the quote page (navy, blue, pale blue).
+
+   Linked AFTER gl-print-invoice-pdf.css, which quotes share with invoices for
+   layout. Colors only. Invoices do not link this file, so they are unchanged. */
+
+.header{border-bottom-color:#0f172a}
+.brand{color:#0f172a}
+.inv-num{color:#2563eb}
+th{background:#0f172a}
+.total-row{color:#2563eb}
+.print-hint{background:#0f172a}
