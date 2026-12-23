@@ -14,7 +14,7 @@ export const STANDARD_TERMS = [
   ['Shipping', 'Shipping on cans, ends, case trays and PakTechs is not included. Shipping rates fluctuate, so the cost is set once the materials are ordered and is added to your invoice.'],
   ['Deposit', 'A 50 percent production deposit is due to move forward and is non refundable. The balance is paid in full before product leaves our facility.'],
   ['Ingredients', 'Ingredient costs are not included and will be provided after we review your formula.'],
-  ['Batching Fee', 'A batching fee may apply depending on your final formula, confirmed once the formula is set.'],
+  ['Batching Fee', 'Standard batching covers two ingredients, one of them liquid. Anything more has a batching fee, which we quote after we verify your formula.'],
   ['Mixed Stock Keeping Units', 'Stock Keeping Units may be combined to reach a volume pricing tier.'],
   ['Changeover Fee', 'A $125 changeover fee applies per product changeover, depending on the products being run.'],
   ['Materials', 'Only the materials listed above are included.'],
@@ -25,7 +25,7 @@ export const STANDARD_TERMS = [
 // added by canningInclusions, because it depends on what is on the quote.
 export const CANNING_INCLUSIONS = [
   'Production labor and line supervision',
-  'Standard batching and blending',
+  'Standard batching (two ingredients, one of them liquid)',
   'Can filling and seaming',
   'Palletizing and stretch wrapping (labor)',
   'Standard CIP, sanitation, and changeovers',
@@ -116,6 +116,7 @@ export function coverText(doc) {
     `Your production quote, ${doc.number}, is attached. ${doc.options ? 'It covers these options:' : price}`,
     ...(doc.options ? [price] : []),
     `The quote is good through ${longDate(doc.validUntil)}. Shipping on materials is not included. That cost is set once the materials are ordered and is added to your invoice.`,
+    'Standard batching covers two ingredients, one of them liquid. Anything more has a batching fee, which we quote after we verify your formula.',
     'To move forward, reply to this email to approve the quote.',
     'Mike Krail\nGood Liquid Bev Co',
   ].join('\n\n');

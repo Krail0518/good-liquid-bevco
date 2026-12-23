@@ -253,7 +253,7 @@
 
   var CANNING_INCLUSIONS = [
     'Production labor and line supervision',
-    'Standard batching and blending',
+    'Standard batching (two ingredients, one of them liquid)',
     'Can filling and seaming',
     'Palletizing and stretch wrapping (labor)',
     'Standard CIP, sanitation, and changeovers',
@@ -290,7 +290,7 @@
     '<b>Shipping:</b> Shipping on cans, ends, case trays and PakTechs is not included. Shipping rates fluctuate, so the cost is set once the materials are ordered and is added to your invoice.',
     '<b>Deposit:</b> A 50 percent production deposit is due to move forward and is non refundable. The balance is paid in full before product leaves our facility.',
     '<b>Ingredients:</b> Ingredient costs are not included and will be provided after we review your formula.',
-    '<b>Batching Fee:</b> A batching fee may apply depending on your final formula, confirmed once the formula is set.',
+    '<b>Batching Fee:</b> Standard batching covers two ingredients, one of them liquid. Anything more has a batching fee, which we quote after we verify your formula.',
     '<b>Mixed Stock Keeping Units:</b> Stock Keeping Units may be combined to reach a volume pricing tier.',
     '<b>Changeover Fee:</b> A $125 changeover fee applies per product changeover, depending on the products being run.',
     '<b>Materials:</b> Only the materials listed above are included.',
@@ -521,6 +521,7 @@
         'Hi ' + greetName + ',\n\n' +
         requestLine + '\n\n' +
         'Your production quote is attached, and a pricing summary is at the bottom of this email. Shipping on materials is not included. That cost is set once the materials are ordered and is added to your invoice.\n\n' +
+        'Standard batching covers two ingredients, one of them liquid. Anything more has a batching fee, which we quote after we verify your formula.\n\n' +
         'To move forward, reply to this email to approve the quote.\n\n' +
         'Mike Krail\nGood Liquid Bev Co';
     }
