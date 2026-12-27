@@ -120,7 +120,7 @@
       '<span style="background:rgba(0,229,192,.14);color:#00e5c0;border:1px solid rgba(0,229,192,.35);border-radius:20px;padding:1px 9px;font-size:12px;font-weight:700">' + rows.length + '</span></div>';
 
     if (!rows.length) {
-      host.innerHTML = head + '<div style="font-size:12.5px;color:#9aa7bd">You\'re all caught up — no leads are overdue for a nudge. New drafts appear here automatically when a lead goes quiet.</div>';
+      host.innerHTML = head + '<div style="font-size:12.5px;color:#9aa7bd">Nothing waiting. Automatic follow-up drafts are turned off. Follow-ups are written in the inbox runs and saved to Gmail drafts.</div>';
       return;
     }
 

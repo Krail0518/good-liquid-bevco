@@ -172,6 +172,11 @@ ok('the dispatch stays service_role-only',
 
 const la = read('supabase/functions/lead-automations/index.ts');
 const corr = read('src/shared/correspondence.js');
+ok('automatic follow-up drafts are off (owner, 2026-12-27)',
+  /const AUTO_FOLLOWUP_DRAFTS: boolean = false;/.test(la) && /if \(AUTO_FOLLOWUP_DRAFTS && queueReadable/.test(la) &&
+  (la.match(/followupCandidates\.push\(/g) || []).length === 1);
+ok('the first-response SLA watchdog does not depend on that flag',
+  la.includes('if (!firstOut && !d.sla_alerted_at && d.created_at) {') && la.includes("await notify('lead_sla_overdue'"));
 ok('the deck email is not counted as Mike\'s first reply (server SLA watchdog)',
   la.includes("const AUTOMATED_TEMPLATES = new Set(['sales_deck']);") &&
   la.includes('for (const m of mail) {\n    if (m.template_name && AUTOMATED_TEMPLATES.has(m.template_name)) continue;') &&
