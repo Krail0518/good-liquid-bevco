@@ -7,7 +7,7 @@
 //     hours have passed we escalate to Mike over WhatsApp — once per lead
 //     (deals.sla_alerted_at), so it nags exactly hard enough.
 //
-//  2) AUTO FOLLOW-UP DRAFTS. For every open lead where the ball is on THEM
+//  2) AUTO FOLLOW-UP DRAFTS (currently OFF, see AUTO_FOLLOWUP_DRAFTS). For every open lead where the ball is on THEM
 //     (we emailed last, no reply) past a threshold of quiet days, we have the AI
 //     draft a short, tailored follow-up and drop it in the lead_followups queue
 //     as 'ready'. Mike approves/sends it with one tap (see lead-action). Drafts
@@ -32,6 +32,14 @@ import { vaultGet } from '../_shared/gmail-creds.ts';
 import { signBooking } from '../_shared/booking-token.ts';
 
 const ANTHROPIC_KEY = Deno.env.get('ANTHROPIC_API_KEY') || '';
+// OFF since 2026-12-27, at the owner's request. The drafts were written from the
+// lead's name, product and last email snippet only, so they contradicted quotes
+// already sent and promised things we do not do (a freight estimate by a date).
+// None had been sent since 2026-09-18 and 302 had piled up. Follow-ups are now
+// written in the inbox runs, which read the thread, the quote and the CRM.
+// Turning this back on refills the queue at up to 20 drafts an hour.
+// The first-response SLA watchdog (job 1) does not depend on this flag.
+const AUTO_FOLLOWUP_DRAFTS: boolean = false;
 const FOLLOWUP_QUIET_DAYS = 4;   // ball on them this long → draft a nudge
 const SLA_BUSINESS_HOURS  = 24;  // first reply owed within one business day
 
@@ -257,7 +265,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const ballOnThem = lastOut && (!lastIn || lastOut > lastIn);
     const alreadyQueued = haveReady.has(d.id) || emails.some((e) => haveReadyEmail.has(e));
     const inCooldown = emails.some((e) => nudgedRecently.has(e));
-    if (queueReadable && mailReadable && cooldownReadable && ballOnThem && !alreadyQueued && !inCooldown) {
+    if (AUTO_FOLLOWUP_DRAFTS && queueReadable && mailReadable && cooldownReadable && ballOnThem && !alreadyQueued && !inCooldown) {
       const days = Math.floor((nowMs - lastOut) / 864e5);
       if (days >= FOLLOWUP_QUIET_DAYS) {
         // most recent inbound body as a hint
@@ -356,6 +364,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   return jsonResponse({
     ok: true,
     sla_overdue: slaOverdue.length,
+    followups_enabled: AUTO_FOLLOWUP_DRAFTS,
     followups_drafted: drafted,
     followups_refused_duplicate: refusedDuplicate,
     followups_skipped_queue_unreadable: !queueReadable,
