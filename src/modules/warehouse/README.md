@@ -40,11 +40,13 @@ send, or `{ "previewTo": "you@goodliquid.com" }` to receive the emails; neither
 writes anything. An admin can POST `{ "period": "YYYY-MM" }` to run a month for
 real. Months that are not over are refused.
 
-## Prorated months
+## Prorating
 
-A row in `wh_billing_prorations` (client, first of month) bills that client's
-storage by the day for that month, on the Billing tab and in the monthly job.
-There is no button for it; add a row by migration.
+Every client is prorated automatically: a pallet is charged for the days it was
+there (arrival and leaving day included) over the days in the month, rounded to
+the cent per pallet. `PRORATE_FROM` (2026-12, in both `warehouse.js` and
+`wh-billing.mjs`) keeps earlier months, already billed as whole months, as they
+were.
 
 ## Good Liquid's own packaging
 

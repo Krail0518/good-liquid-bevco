@@ -21,6 +21,9 @@
 
 export const TZ = 'America/New_York';
 export const DEFAULT_RATES = { storage: 30, pull: 15 };
+// Storage is prorated for every client from this month on (same constant on the
+// page). Earlier months were billed as whole months and stay that way.
+export const PRORATE_FROM = '2026-12';
 
 const num = (v) => { const n = Number(v); return isFinite(n) ? n : 0; };
 const round2 = (n) => Math.round(n * 100) / 100;
@@ -70,9 +73,9 @@ export function moveTime(m, pallet) {
 // Port of billMonth: movements + pallets (by id, with sku.client_id and
 // sku.client.name) + month + rateFor(client_id) in, one bill per owner out.
 // Good Liquid's own packaging (sku.client_id null) comes back billable:false.
-// prorateFor(client_id) true = that client pays by the day this month
-// (wh_billing_prorations), each pallet's charge rounded to the cent.
-export function billMonth(moves, pallets, ym, rateFor, prorateFor) {
+// From PRORATE_FROM a pallet pays for the days it was there (arrival and
+// leaving day included), each pallet's charge rounded to the cent.
+export function billMonth(moves, pallets, ym, rateFor) {
   const b = monthBounds(ym);
   if (!b) throw new Error('Bad month: ' + ym);
   const byPallet = {};
@@ -100,15 +103,16 @@ export function billMonth(moves, pallets, ym, rateFor, prorateFor) {
     const o = owners[key] = owners[key] || {
       client_id: cid, name: cid ? ((s.client && s.client.name) || 'Client') : 'Good Liquid (own packaging)',
       billable: !!cid, rate: cid ? rateFor(cid) : { storage: 0, pull: 0 },
-      prorated: !!(cid && prorateFor && prorateFor(cid)), daysInMonth: dim, stored: [], pulls: [],
+      prorated: false, daysInMonth: dim, stored: [], pulls: [],
     };
     const ref = { id: pid, pallet_tag: p.pallet_tag, sku: s.upc_sku || '', description: s.description || '' };
     if (hit.length) {
       let days = dim;
-      if (o.prorated) days = Math.min(dim, hit.reduce((n, x) => {
+      if (ym >= PRORATE_FROM) days = Math.min(dim, hit.reduce((n, x) => {
         const from = x.in > b.first ? num(x.in.slice(8)) : 1, to = x.out && x.out <= b.last ? num(x.out.slice(8)) : dim;
         return n + to - from + 1;
       }, 0));
+      if (days < dim) o.prorated = true;
       o.stored.push(Object.assign({ in: hit[0].in, out: hit[hit.length - 1].out, days, charge: round2(num(o.rate.storage) * days / dim) }, ref));
     }
     monthPulls.forEach((x) => o.pulls.push(Object.assign({ day: x.day, type: x.type, transfer: x.transfer }, ref)));
@@ -131,16 +135,19 @@ export function billLines(o, ym) {
     const r = list.map((x) => x.pallet_tag);
     return r.length > 12 ? r.slice(0, 12).join(', ') + ' and ' + (r.length - 12) + ' more' : r.join(', ');
   };
-  if (o.stored.length && o.prorated) {
-    const byDays = {};
-    o.stored.forEach((x) => { (byDays[x.days] = byDays[x.days] || []).push(x); });
-    Object.keys(byDays).map(Number).sort((a, c) => c - a).forEach((d) => {
-      const g = byDays[d];
-      items.push({ desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + ', prorated ' + d + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
-        qty: g.length, unitPrice: g[0].charge, unit: 'pallet', total: round2(g.length * g[0].charge) });
+  const whole = o.stored.filter((x) => x.days === o.daysInMonth);
+  if (whole.length) items.push({ desc: 'Warehouse storage, ' + label + ': ' + whole.length + ' pallet' + (whole.length === 1 ? '' : 's') + ' (' + refs(whole) + ')',
+    qty: whole.length, unitPrice: num(o.rate.storage), unit: 'pallet-month', total: round2(whole.length * num(o.rate.storage)) });
+  if (o.prorated) {
+    // One line per arrival date and product, earliest first.
+    const groups = {};
+    o.stored.forEach((x) => { if (x.days === o.daysInMonth) return; const k = x.in + '|' + x.description + '|' + x.days; (groups[k] = groups[k] || []).push(x); });
+    Object.keys(groups).sort().forEach((k) => {
+      const g = groups[k], x = g[0], arrived = x.in.slice(5, 7) + '/' + x.in.slice(8, 10) + '/' + x.in.slice(0, 4);
+      items.push({ desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + arrived + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+        qty: g.length, unitPrice: x.charge, unit: 'pallet', total: round2(g.length * x.charge) });
     });
-  } else if (o.stored.length) items.push({ desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
-    qty: o.stored.length, unitPrice: num(o.rate.storage), unit: 'pallet-month', total: o.storageAmt });
+  }
   if (o.pulls.length) items.push({ desc: 'Pallet pulls, ' + label + ': ' + o.pulls.length + ' pallet' + (o.pulls.length === 1 ? '' : 's') + ' (' + refs(o.pulls) + ')',
     qty: o.pulls.length, unitPrice: num(o.rate.pull), unit: 'pallet', total: o.pullAmt });
   return items;

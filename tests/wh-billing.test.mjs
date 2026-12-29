@@ -3,14 +3,14 @@
  * job runs (supabase/functions/_shared/wh-billing.mjs).
  *
  * The job must bill exactly what the Billing tab shows, so these pin the
- * page's rules: any part of a month counts as the month, a pull is billed in
+ * page's rules: storage is by the day from December 2026 on, a pull is billed in
  * the month it happened, Good Liquid's own packaging is never billed, days are
  * Florida days, and every value that reaches the email is escaped.
  *
  * Run: node tests/wh-billing.test.mjs
  */
 import {
-  billMonth, billLines, dueDate, emailHtml, monthLabel, nextInvoiceNumber, nyDay, previousMonth,
+  billMonth, billLines, dueDate, emailHtml, monthLabel, PRORATE_FROM, nextInvoiceNumber, nyDay, previousMonth,
 } from '../supabase/functions/_shared/wh-billing.mjs';
 import fs from 'node:fs';
 
@@ -74,22 +74,34 @@ check('Dec 1, 9am ET bills November', previousMonth(new Date('2026-12-01T14:00:0
 check('Jan 1 bills December of the year before', previousMonth(new Date('2027-01-01T14:00:00Z')) === '2026-12');
 check('11pm ET on Nov 30 is still November in Florida', nyDay('2026-12-01T04:00:00Z') === '2026-11-30');
 
-console.log('\nproration (wh_billing_prorations)\n');
+console.log('\nproration (every client, automatic from December 2026)\n');
 {
   // Cure, December 2026: 24 pallets in 12/07, 1 on 12/08, 1 on 12/15, 9 on 12/23.
   const C = 'cure', P = {}, M = [];
-  [[7, 24], [8, 1], [15, 1], [23, 9]].forEach(([d, n]) => { for (let i = 0; i < n; i++) {
-    const id = 'c' + M.length; P[id] = { pallet_tag: 'GL-P-' + String(45 + M.length).padStart(6, '0'), sku: sku(C, 'Cure') };
+  [[7, 24, 'Empty Cans'], [8, 1, 'Can Lids'], [15, 1, 'Can Lids'], [23, 9, 'Case Trays']].forEach(([d, n, what]) => { for (let i = 0; i < n; i++) {
+    const id = 'c' + M.length; P[id] = { pallet_tag: 'GL-P-' + String(45 + M.length).padStart(6, '0'), sku: { ...sku(C, 'Cure'), description: what } };
     M.push(mv(M.length + 1, id, 'good_liquid', 'conri', '2026-12-' + String(d).padStart(2, '0') + 'T13:00:00Z')); } });
-  const r0 = () => ({ storage: 30, pull: 0 }), yes = (c) => c === C;
-  const o = billMonth(M, P, '2026-12', r0, yes)[0], L = billLines(o, '2026-12');
+  const r0 = () => ({ storage: 30, pull: 0 });
+  const o = billMonth(M, P, '2026-12', r0)[0], L = billLines(o, '2026-12');
   check('days counted from arrival to month end, arrival day included', L.map((l) => l.qty + '@' + l.unitPrice).join(' ') === '24@24.19 1@23.23 1@16.45 9@8.71', JSON.stringify(L));
   check('prorated total is $698.63 and equals the lines', o.total === 698.63 && Math.round(L.reduce((a, l) => a + l.qty * l.unitPrice, 0) * 100) === 69863 &&
     Math.round(L.reduce((a, l) => a + l.total, 0) * 100) === 69863, String(o.total));
   check('prorated lines keep the wording the duplicate check looks for', L.every((l) => /^Warehouse storage, December 2026: /.test(l.desc)) && /prorated 25 of 31 days/.test(L[0].desc));
-  check('without the flag the month is billed in full', billMonth(M, P, '2026-12', r0)[0].total === 1050);
-  check('January is a full month again', billMonth(M, P, '2027-01', r0, () => false)[0].total === 1050);
-  const out = billMonth(M.slice(0, 1).concat(mv(99, 'c0', 'conri', 'shipped', '2026-12-10T15:00:00Z')), P, '2026-12', r0, yes)[0];
+  check('each line names the product and the arrival date', L.map((l) => l.desc.replace(/^.*2026: | \(.*$/g, '')).join(' | ') ===
+    '24 pallets of Empty Cans, arrived 12/07/2026, prorated 25 of 31 days | 1 pallet of Can Lids, arrived 12/08/2026, prorated 24 of 31 days | ' +
+    '1 pallet of Can Lids, arrived 12/15/2026, prorated 17 of 31 days | 9 pallets of Case Trays, arrived 12/23/2026, prorated 9 of 31 days', JSON.stringify(L.map((l) => l.desc)));
+  const two = billMonth(M, { ...P, c0: { ...P.c0, sku: { ...P.c0.sku, description: 'Berry Cans' } } }, '2026-12', r0)[0], L2 = billLines(two, '2026-12');
+  check('two products on one date get their own lines, same total', L2.length === 5 && Math.round(L2.reduce((a, l) => a + l.total, 0) * 100) === 69863, JSON.stringify(L2));
+  // Any client, with pallets from before and new ones in the same month.
+  const mix = { a: { pallet_tag: 'GL-P-000033', sku: sku('perico', 'PERICO') }, b: { pallet_tag: 'GL-P-000099', sku: sku('perico', 'PERICO') } };
+  const mm = billMonth([mv(1, 'a', 'good_liquid', 'conri', '2026-10-20T15:00:00Z'), mv(2, 'b', 'good_liquid', 'conri', '2027-02-15T15:00:00Z')], mix, '2027-02', r0)[0];
+  const ml = billLines(mm, '2027-02');
+  check('another client is prorated with no setting: old pallet full, new one 14 of 28 days', mm.total === 45 && ml.map((l) => l.qty + '@' + l.unitPrice).join(' ') === '1@30 1@15' &&
+    /: 1 pallet \(GL-P-000033\)$/.test(ml[0].desc) && /prorated 14 of 28 days/.test(ml[1].desc), JSON.stringify(ml));
+  check('in on the 1st, or there all month, is the full rate with no prorated line', billMonth([mv(1, 'a', 'good_liquid', 'conri', '2026-12-01T15:00:00Z')], mix, '2026-12', r0)[0].total === 30);
+  check('months before December 2026 stay whole months', billMonth([mv(1, 'a', 'good_liquid', 'conri', '2026-10-20T15:00:00Z')], mix, '2026-10', r0)[0].total === 30);
+  check('January is a full month again', billMonth(M, P, '2027-01', r0)[0].total === 1050);
+  const out = billMonth(M.slice(0, 1).concat(mv(99, 'c0', 'conri', 'shipped', '2026-12-10T15:00:00Z')), P, '2026-12', r0)[0];
   check('a pallet that leaves is charged only for the days it was there', out.stored[0].days === 4 && out.total === 3.87, JSON.stringify(out));
 }
 
@@ -106,7 +118,11 @@ check('real runs need admin; previews and dry runs need staff', /requireStaff\(r
 check('skips a month already marked billed', /wh_billing_statements'\)\.select\('invoice_ref,amount'\)/.test(fn));
 check('skips a client with a hand-made storage invoice for the month', /existingInvoice\(db, o\.client_id, ym\)/.test(fn));
 check('previews render even a month already billed (they write nothing)', /st.data && !previewTo/.test(fn) && /ex && !previewTo/.test(fn));
-check('a proration lookup error stops the run', /if \(pr\.error\) throw/.test(fn));
+{
+  // The page and the job must agree: same rule, same start month.
+  const page = fs.readFileSync(new URL('../src/modules/warehouse/warehouse.js', import.meta.url), 'utf8');
+  check('page and job prorate from the same month', (page.match(/PRORATE_FROM = '([\d-]+)'/) || [])[1] === PRORATE_FROM);
+}
 check('refuses to bill a month that is not over', /is not over yet/.test(fn));
 check('checks every write returned a row (RLS-style silent failures)', /ins\.data\.length === 1/.test(fn) && /stmt\.data\.length/.test(fn));
 

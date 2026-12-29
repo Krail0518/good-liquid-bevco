@@ -2014,7 +2014,7 @@
   // ════════════════════════════════════════════════════════════
   // 6. BILLING
   // Clients pay for their pallets in storage: a storage rate per pallet for
-  // every month it is there (any part of a month counts as the month) and a
+  // every month it is there, by the day in a month it arrives or leaves, and a
   // fee for each pallet pulled out (back to Good Liquid or shipped). It is
   // worked out from the append-only movement log, so it needs no data entry;
   // "Mark billed" keeps a snapshot (wh_billing_statements) so a month is not
@@ -2022,6 +2022,9 @@
   // packaging is listed but never billed.
   // ════════════════════════════════════════════════════════════
   var DEFAULT_RATES = { storage: 30, pull: 15 };
+  // Storage is prorated for every client from this month on. Earlier months
+  // were billed as whole months and stay that way.
+  var PRORATE_FROM = '2026-12';
   function money(n){ return '$' + num(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function localDay(ts){
     if(!ts) return '';
@@ -2053,11 +2056,10 @@
 
   // Pure: movements + pallets + month + rates in, one bill per owner out.
   // Exposed for tests. rateFor(client_id) -> { storage, pull }.
-  // prorateFor(client_id) -> true when that client pays by the day this month
-  // (wh_billing_prorations): days there, arrival and leaving day included, over
-  // the days in the month. Each pallet's charge is rounded to the cent so the
-  // invoice's quantity × price adds up.
-  function billMonth(moves, pallets, ym, rateFor, prorateFor){
+  // From PRORATE_FROM a pallet pays for the days it was there (arrival and
+  // leaving day included) over the days in the month. Each pallet's charge is
+  // rounded to the cent so the invoice's quantity × price adds up.
+  function billMonth(moves, pallets, ym, rateFor){
     var b = monthBounds(ym);
     if(!b) throw new Error('Choose a month.');
     var byPallet = {};
@@ -2083,14 +2085,15 @@
       if(!hit.length && !monthPulls.length) return;
       var o = owners[key] = owners[key] || { client_id: cid, name: cid ? ((s.client && s.client.name) || clientName(cid) || 'Client') : GL_OWNER_NAME,
         billable: !!cid, rate: cid ? rateFor(cid) : { storage: 0, pull: 0 },
-        prorated: !!(cid && prorateFor && prorateFor(cid)), daysInMonth: dim, stored: [], pulls: [] };
+        prorated: false, daysInMonth: dim, stored: [], pulls: [] };
       var ref = { id: pid, pallet_tag: p.pallet_tag, sku: s.upc_sku || '', description: s.description || '' };
       if(hit.length){
         var days = dim;
-        if(o.prorated) days = Math.min(dim, hit.reduce(function(n, x){
+        if(ym >= PRORATE_FROM) days = Math.min(dim, hit.reduce(function(n, x){
           var from = x.in > b.first ? num(x.in.slice(8)) : 1, to = x.out && x.out <= b.last ? num(x.out.slice(8)) : dim;
           return n + to - from + 1;
         }, 0));
+        if(days < dim) o.prorated = true;
         o.stored.push(Object.assign({ in: hit[0].in, out: hit[hit.length - 1].out, days: days,
           charge: Math.round(num(o.rate.storage) * days / dim * 100) / 100 }, ref));
       }
@@ -2147,11 +2150,7 @@
     if(st.error) throw st.error;
     var stmts = {};
     (st.data || []).forEach(function(x){ stmts[x.client_id] = x; });
-    var pr = await sb().from('wh_billing_prorations').select('client_id').eq('period', ym + '-01');
-    if(pr.error) throw pr.error;
-    var prorated = {};
-    (pr.data || []).forEach(function(x){ prorated[x.client_id] = true; });
-    return { bills: billMonth(moves, pallets, ym, rates.rateFor, function(cid){ return !!prorated[cid]; }), rates: rates, stmts: stmts };
+    return { bills: billMonth(moves, pallets, ym, rates.rateFor), rates: rates, stmts: stmts };
   }
 
   async function renderBilling(){
@@ -2200,7 +2199,7 @@
         '<div><label style="display:block;font-size:11px;color:#9aa7bd;margin:0 0 4px">Month</label><input id="wb-month" type="month" value="' + esc(ym) + '" style="' + INP + ';max-width:180px"></div>' +
         '<button type="button" class="cbtn" data-wh="billRates">✏️ Rates</button>' +
         '<button type="button" class="cbtn" data-wh="billCsv">⬇ CSV</button>' +
-        '<div style="font-size:12px;color:#9aa7bd;line-height:1.6;flex:1;min-width:220px">Default ' + esc(money(data.rates.def.storage)) + ' per pallet per month at the 3PL warehouse (any part of a month counts) and ' +
+        '<div style="font-size:12px;color:#9aa7bd;line-height:1.6;flex:1;min-width:220px">Default ' + esc(money(data.rates.def.storage)) + ' per pallet per month at the 3PL warehouse (by the day in the month a pallet arrives or leaves) and ' +
           esc(money(data.rates.def.pull)) + ' per pallet pulled out. Worked out from the pallet movement log.</div>' +
       '</div>' + (cur ? note('warn', monthLabel(ym) + ' is still in progress: pulls later this month will add to it. Bill it once the month is over.') : '') + '</div>' +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">' +
@@ -2250,17 +2249,19 @@
       var r = list.map(function(x){ return x.pallet_tag; });
       return r.length > 12 ? r.slice(0, 12).join(', ') + ' and ' + (r.length - 12) + ' more' : r.join(', ');
     };
-    if(o.stored.length && o.prorated){
-      // One line per number of days, longest first.
-      var byDays = {};
-      o.stored.forEach(function(x){ (byDays[x.days] = byDays[x.days] || []).push(x); });
-      Object.keys(byDays).map(Number).sort(function(a, c){ return c - a; }).forEach(function(d){
-        var g = byDays[d];
-        items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + ', prorated ' + d + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
-          qty: g.length, unitPrice: g[0].charge, unit: 'pallet' });
+    var whole = o.stored.filter(function(x){ return x.days === o.daysInMonth; });
+    if(whole.length) items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + whole.length + ' pallet' + (whole.length === 1 ? '' : 's') + ' (' + refs(whole) + ')',
+      qty: whole.length, unitPrice: num(o.rate.storage), unit: 'pallet-month' });
+    if(o.prorated){
+      // One line per arrival date and product, earliest first.
+      var groups = {};
+      o.stored.forEach(function(x){ if(x.days === o.daysInMonth) return; var k = x.in + '|' + x.description + '|' + x.days; (groups[k] = groups[k] || []).push(x); });
+      Object.keys(groups).sort().forEach(function(k){
+        var g = groups[k], x = g[0];
+        items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + fmtDate(x.in) + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+          qty: g.length, unitPrice: x.charge, unit: 'pallet' });
       });
-    } else if(o.stored.length) items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
-      qty: o.stored.length, unitPrice: num(o.rate.storage), unit: 'pallet-month' });
+    }
     if(o.pulls.length) items.push({ kind: 'other', desc: 'Pallet pulls, ' + label + ': ' + o.pulls.length + ' pallet' + (o.pulls.length === 1 ? '' : 's') + ' (' + refs(o.pulls) + ')',
       qty: o.pulls.length, unitPrice: num(o.rate.pull), unit: 'pallet' });
     return items;
