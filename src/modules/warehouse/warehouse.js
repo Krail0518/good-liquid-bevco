@@ -1,8 +1,8 @@
 /* ============================================================
    warehouse.js — Warehouse Storage (our own pallet storage)
    ============================================================
-   Good Liquid keeps pallets in its own floor space in the warehouse
-   behind the Palmetto building. We make the pallet codes (GL-P-000123),
+   Good Liquid keeps pallets in floor space at the 3PL warehouse (that is
+   its name on every screen) behind the Palmetto building. We make the pallet codes (GL-P-000123),
    print the labels and move the pallets ourselves:
      * EMPTY CANS (overflow) — 1-2 days, back for the run
      * FINISHED GOODS — after QA release, wait for a carrier pickup
@@ -62,12 +62,12 @@
     phone: '803 493 5065'
   };
   var STORAGE = 'conri';         // the storage area's code in the database (see header)
-  var LOC_LABEL = { good_liquid: 'Production', conri: 'Storage', shipped: 'Shipped' };
+  var LOC_LABEL = { good_liquid: 'Production', conri: '3PL warehouse', shipped: 'Shipped' };
   function locLabel(v){ return LOC_LABEL[v] || v || ''; }
   var TYPES = {
-    to_conri_finished: 'Into storage: finished goods',
-    to_conri_overflow: 'Into storage: empty cans',
-    to_conri_packaging: 'Into storage: packaging (trays, lids, cartons)',
+    to_conri_finished: 'To 3PL warehouse: finished goods',
+    to_conri_overflow: 'To 3PL warehouse: empty cans',
+    to_conri_packaging: 'To 3PL warehouse: packaging (trays, lids, cartons)',
     pull_back:         'Back to production',
     outbound_pickup:   'Ship out (carrier pickup)'
   };
@@ -251,7 +251,7 @@
     host.innerHTML =
       '<div class="cph">' +
         '<div><div class="cpt">WAREHOUSE STORAGE</div>' +
-        '<div class="cps">Our own pallet storage behind the building · we make the pallet codes and labels</div></div>' +
+        '<div class="cps">Pallets at the 3PL warehouse behind the building · we make the pallet codes and labels</div></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
           '<button class="cbtn" type="button" data-wh="newOrder">🚚 Ship out (LTL)</button>' +
           '<button class="cbtn pri" type="button" data-wh="newTransfer">+ New transfer</button>' +
@@ -410,18 +410,18 @@
 
     setBody(
       '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">' +
-        stat('PALLETS IN STORAGE', fmtInt(totP)) + stat('CASES', fmtInt(totC)) + stat('UNITS', fmtInt(totU)) +
+        stat('PALLETS AT 3PL WAREHOUSE', fmtInt(totP)) + stat('CASES', fmtInt(totC)) + stat('UNITS', fmtInt(totU)) +
         stat('EMPTIES PAST ' + EMPTY_MAX_DAYS + ' DAYS', fmtInt(lateCount)) + stat('LOTS < ' + BEST_BY_WARN_DAYS + ' DAYS TO BEST BY', fmtInt(soon.length)) +
       '</div>' +
-      '<div class="ccard" style="margin-bottom:14px"><div class="ccard-t">In storage now · by owner, SKU, lot</div>' +
+      '<div class="ccard" style="margin-bottom:14px"><div class="ccard-t">At the 3PL warehouse now · by owner, SKU, lot</div>' +
         (rows ? '<div style="overflow-x:auto"><table class="ctbl"><tr><th>UPC / SKU</th><th>Description</th><th>Lot</th><th style="text-align:right">Pallets</th><th style="text-align:right">Cases</th><th style="text-align:right">Units</th><th>Best by</th><th></th></tr>' + rows + '</table></div>'
-              : '<div style="color:#9aa7bd;font-size:12px">Nothing in storage right now.</div>') +
+              : '<div style="color:#9aa7bd;font-size:12px">Nothing at the 3PL warehouse right now.</div>') +
       '</div>' +
-      (palletRows ? '<div class="ccard" style="margin-bottom:14px"><div class="ccard-t">Every pallet in storage</div>' +
+      (palletRows ? '<div class="ccard" style="margin-bottom:14px"><div class="ccard-t">Every pallet at the 3PL warehouse</div>' +
         '<div style="overflow-x:auto"><table class="ctbl"><tr><th>Pallet</th><th>Client</th><th>SKU</th><th style="text-align:right">Cases</th><th>Received</th><th>Note</th><th></th></tr>' + palletRows + '</table></div></div>' : '') +
-      '<div class="ccard" style="margin-bottom:14px"><div class="ccard-t">Empty cans in storage · red past ' + EMPTY_MAX_DAYS + ' days</div>' +
-        (emptyRows ? '<div style="overflow-x:auto"><table class="ctbl"><tr><th>Pallet</th><th>Client</th><th>SKU</th><th>Received</th><th>In storage</th><th>Expected pull</th><th>Note</th></tr>' + emptyRows + '</table></div>'
-                   : '<div style="color:#9aa7bd;font-size:12px">No empty cans in storage.</div>') +
+      '<div class="ccard" style="margin-bottom:14px"><div class="ccard-t">Empty cans at the 3PL warehouse · red past ' + EMPTY_MAX_DAYS + ' days</div>' +
+        (emptyRows ? '<div style="overflow-x:auto"><table class="ctbl"><tr><th>Pallet</th><th>Client</th><th>SKU</th><th>Received</th><th>Days there</th><th>Expected pull</th><th>Note</th></tr>' + emptyRows + '</table></div>'
+                   : '<div style="color:#9aa7bd;font-size:12px">No empty cans at the 3PL warehouse.</div>') +
       '</div>' +
       '<div class="ccard" style="margin-bottom:14px"><div class="ccard-t">Finished goods lots under ' + BEST_BY_WARN_DAYS + ' days to best by</div>' +
         (soonRows ? '<div style="overflow-x:auto"><table class="ctbl"><tr><th>Client</th><th>SKU</th><th>Lot</th><th style="text-align:right">Pallets</th><th>Best by</th></tr>' + soonRows + '</table></div>'
@@ -503,7 +503,7 @@
       if(!owner){ ovMsg(ov,'err','Choose the client.'); return; }
       // Same rule as wh_transfers_owner_check, said in words first.
       if(owner === GL_OWNER && row.type !== 'to_conri_packaging' && row.type !== 'pull_back'){
-        ovMsg(ov,'err','Good Liquid\'s own stock can only go into storage as packaging or come back to production.'); return;
+        ovMsg(ov,'err','Good Liquid\'s own stock can only go to the 3PL warehouse as packaging or come back to production.'); return;
       }
       btn.disabled = true; ovMsg(ov,'','Saving…');
       try {
@@ -938,7 +938,7 @@
       if(newLot && lotId){ ovMsg(ov,'err','Pick an existing lot OR type a new one, not both.'); return; }
       if(wantType === 'finished_good' && !lotId && !newLot){ ovMsg(ov,'err','Finished goods need a lot.'); return; }
       if(newLot && wantType === 'finished_good'){
-        ovMsg(ov,'err','A new lot starts on QA hold and cannot go into storage. Add it in SKU master, release it, then build.');
+        ovMsg(ov,'err','A new lot starts on QA hold and cannot go to the 3PL warehouse. Add it in SKU master, release it, then build.');
         return;
       }
       if(lotId && wantType === 'finished_good'){
@@ -989,8 +989,8 @@
       return p.sku && (p.sku.client_id || null) === (t.client_id || null) && (!wantType || p.sku.inventory_type === wantType);
     });
     sortFefo(list);
-    var ov = overlay('wh-pick', '☑ PICK PALLETS · ' + (loc === STORAGE ? 'IN STORAGE' : 'IN PRODUCTION'), 760);
-    if(!list.length){ ovBody(ov, note('', 'No available pallets for ' + (t.client_id ? 'this client' : 'Good Liquid\'s own packaging') + ' ' + (loc === STORAGE ? 'in storage.' : 'in production.'))); return; }
+    var ov = overlay('wh-pick', '☑ PICK PALLETS · ' + (loc === STORAGE ? 'AT 3PL WAREHOUSE' : 'IN PRODUCTION'), 760);
+    if(!list.length){ ovBody(ov, note('', 'No available pallets for ' + (t.client_id ? 'this client' : 'Good Liquid\'s own packaging') + ' ' + (loc === STORAGE ? 'at the 3PL warehouse.' : 'in production.'))); return; }
     ovBody(ov, '<div style="font-size:12px;color:#9aa7bd;margin-bottom:8px">Sorted FEFO: earliest best by first, then first received.</div>' +
       '<div style="max-height:52vh;overflow:auto"><table class="ctbl"><tr><th></th><th>Tag</th><th>SKU</th><th>Lot</th><th>Best by</th><th style="text-align:right">Cases</th><th>Received</th><th>Note</th></tr>' +
       list.map(function(p){
@@ -1255,7 +1255,7 @@
 
   async function toggleLot(lotId, current){
     var next = current === 'released' ? 'hold' : 'released';
-    if(!confirm(next === 'released' ? 'QA release this lot? It can then go into storage.' : 'Put this lot on QA hold? It will be blocked from going into storage.')) return;
+    if(!confirm(next === 'released' ? 'QA release this lot? It can then go to the 3PL warehouse.' : 'Put this lot on QA hold? It will be blocked from going to the 3PL warehouse.')) return;
     try {
       var rows = checked(await sb().from('wh_lots').update({ qa_status: next }).eq('id', lotId).select('id,lot_number'), 1, 'QA status');
       audit('wh_lot_' + next, rows[0].lot_number, { by: userName() });
@@ -1296,7 +1296,7 @@
         '<td>' + esc(o.bol_number || '') + '</td><td>' + badge(o.status) + '</td><td style="white-space:nowrap">' + act + '</td></tr>';
     }).join('');
     setBody('<div class="ccard"><div style="display:flex;gap:8px;margin-bottom:12px;align-items:center"><button type="button" class="cbtn pri" data-wh="newOrder">🚚 Ship out (LTL)</button>' +
-      '<span style="font-size:11.5px;color:#9aa7bd">Picks pallets in storage (earliest best by, then first received) and creates the pickup transfer.</span></div>' +
+      '<span style="font-size:11.5px;color:#9aa7bd">Picks pallets at the 3PL warehouse (earliest best by, then first received) and creates the pickup transfer.</span></div>' +
       (rows ? '<div style="overflow-x:auto"><table class="ctbl"><tr><th>Order</th><th>Client</th><th>Release ref</th><th>Pickup</th><th>Method</th><th>BOL</th><th>Status</th><th></th></tr>' + rows + '</table></div>'
             : '<div style="color:#9aa7bd;font-size:12px">No outbound orders yet.</div>') + '</div>');
   }
@@ -1316,7 +1316,7 @@
   // the client chosen and 1 pallet of that item filled in.
   function newOrder(preset){
     preset = preset || {};
-    var ov = overlay('wh-order', '🚚 SHIP OUT FROM STORAGE', 700);
+    var ov = overlay('wh-order', '🚚 SHIP OUT FROM 3PL WAREHOUSE', 700);
     ovBody(ov, '<div style="font-size:12px;color:#9aa7bd;margin-bottom:10px;line-height:1.6">Pick the client and how many pallets of each item go out. ' +
         'It picks the pallets (earliest best by first) and creates the pickup. When the truck leaves, <b>Mark shipped</b> with the BOL number.</div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
@@ -1342,12 +1342,12 @@
       var bySku = {};
       stock.forEach(function(p){ (bySku[p.sku.id] = bySku[p.sku.id] || { s: p.sku, n: 0 }).n++; });
       var keys = Object.keys(bySku);
-      host.innerHTML = keys.length ? '<table class="ctbl"><tr><th>SKU</th><th style="text-align:right">In storage</th><th>Pallets to ship</th></tr>' + keys.map(function(k){
+      host.innerHTML = keys.length ? '<table class="ctbl"><tr><th>SKU</th><th style="text-align:right">At 3PL warehouse</th><th>Pallets to ship</th></tr>' + keys.map(function(k){
         var s = bySku[k].s;
         return '<tr><td>' + esc(s.upc_sku + ' · ' + s.description) + (s.inventory_type === 'empty_can' ? ' <span style="color:#9aa7bd">(empty cans)</span>' : '') + '</td>' +
           '<td style="text-align:right">' + bySku[k].n + '</td>' +
           '<td><input type="number" min="0" max="' + bySku[k].n + '" value="' + (k === preset.sku ? 1 : 0) + '" class="wo-qty" data-sku="' + esc(k) + '" style="' + INP + ';max-width:110px"></td></tr>';
-      }).join('') + '</table>' : note('', 'This client has nothing in storage that can ship (finished goods need a QA-released lot).');
+      }).join('') + '</table>' : note('', 'This client has nothing at the 3PL warehouse that can ship (finished goods need a QA-released lot).');
       var pre = preset.sku && host.querySelector('.wo-qty[data-sku="' + preset.sku + '"]');
       if(pre){ pre.focus(); pre.select(); }
     });
@@ -1692,16 +1692,16 @@
 
   function parties(t){
     var glBlock = [GL.name, GL.street, GL.city, 'Contact: ' + GL.contact + ', ' + GL.phone];
-    var storeBlock = [GL.name + ' Storage', 'Warehouse behind ' + GL.street, GL.city, 'Contact: ' + GL.contact + ', ' + GL.phone];
+    var storeBlock = ['3PL warehouse', 'Behind ' + GL.street, GL.city, 'Contact: ' + GL.contact + ', ' + GL.phone];
     var shipTo = String(t.ship_to || '').split(/\n|,\s*(?=[A-Za-z0-9])/).filter(Boolean).slice(0, 3);
-    if(t.type === 'pull_back') return { from: storeBlock, to: glBlock, rel: 'Released by', rec: 'Received by', route: 'Storage to production' };
+    if(t.type === 'pull_back') return { from: storeBlock, to: glBlock, rel: 'Released by', rec: 'Received by', route: '3PL warehouse to production' };
     if(t.type === 'outbound_pickup') return {
       from: storeBlock,
       to: (shipTo.length ? shipTo : ['(ship to not set)']).concat(['Carrier: ' + (t.carrier || 'TBD')]),
       rel: 'Released by (Good Liquid)', rec: 'Received by (Carrier)',
       route: 'Good Liquid Bev Co to ' + (t.carrier || 'carrier')
     };
-    return { from: glBlock, to: storeBlock, rel: 'Released by', rec: 'Received by', route: 'Production to storage' };
+    return { from: glBlock, to: storeBlock, rel: 'Released by', rec: 'Received by', route: 'Production to 3PL warehouse' };
   }
 
   function buildPaperwork(jsPDF, t, lines){
@@ -2183,7 +2183,7 @@
         '<div><label style="display:block;font-size:11px;color:#9aa7bd;margin:0 0 4px">Month</label><input id="wb-month" type="month" value="' + esc(ym) + '" style="' + INP + ';max-width:180px"></div>' +
         '<button type="button" class="cbtn" data-wh="billRates">✏️ Rates</button>' +
         '<button type="button" class="cbtn" data-wh="billCsv">⬇ CSV</button>' +
-        '<div style="font-size:12px;color:#9aa7bd;line-height:1.6;flex:1;min-width:220px">Default ' + esc(money(data.rates.def.storage)) + ' per pallet per month in storage (any part of a month counts) and ' +
+        '<div style="font-size:12px;color:#9aa7bd;line-height:1.6;flex:1;min-width:220px">Default ' + esc(money(data.rates.def.storage)) + ' per pallet per month at the 3PL warehouse (any part of a month counts) and ' +
           esc(money(data.rates.def.pull)) + ' per pallet pulled out. Worked out from the pallet movement log.</div>' +
       '</div>' + (cur ? note('warn', monthLabel(ym) + ' is still in progress: pulls later this month will add to it. Bill it once the month is over.') : '') + '</div>' +
       '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px">' +
@@ -2193,7 +2193,7 @@
       '<div class="ccard"><div class="ccard-t">Warehouse billing · ' + esc(monthLabel(ym)) + '</div>' +
         (rows || ownRows ? '<div style="overflow-x:auto"><table class="ctbl"><tr><th>Client</th><th style="text-align:right">Pallets stored</th><th style="text-align:right">Storage</th>' +
           '<th style="text-align:right">Pulls</th><th style="text-align:right">Pull fees ($ per pull × pulls)</th><th style="text-align:right">Total</th><th>Rate</th><th>Status</th><th></th></tr>' + rows + ownRows + '</table></div>'
-          : '<div style="color:#9aa7bd;font-size:12px">Nothing was in storage or pulled in ' + esc(monthLabel(ym)) + '.</div>') +
+          : '<div style="color:#9aa7bd;font-size:12px">Nothing was at the 3PL warehouse or pulled in ' + esc(monthLabel(ym)) + '.</div>') +
       '</div>');
     var mi = document.getElementById('wb-month');
     if(mi) mi.addEventListener('change', function(){ if(/^\d{4}-\d{2}$/.test(this.value)){ state.billMonth = this.value; renderTab(); } });

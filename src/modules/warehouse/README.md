@@ -1,7 +1,7 @@
 # warehouse — Warehouse Storage
 
-Tracks every pallet in Good Liquid's own storage space in the warehouse behind
-the Palmetto building. We make the pallet codes (`GL-P-000123`), print the
+Tracks every pallet at the **3PL warehouse**, our floor space behind the
+Palmetto building. We make the pallet codes (`GL-P-000123`), print the
 labels and move the pallets ourselves. Sidebar: **Operations → 🏬 Warehouse
 Storage** (admin and sales). Code: `warehouse.js`. Schema:
 `supabase/migrations/20260930120000_warehouse_storage.sql`, simplified by the
@@ -11,7 +11,7 @@ Storage** (admin and sales). Code: `warehouse.js`. Schema:
 
 1. **SKU master.** Add each item once with its owner. Add lots and **QA
    release** them here.
-2. **New transfer.** Type (into storage, back to production, ship out), client
+2. **New transfer.** Type (to 3PL warehouse, back to production, ship out), client
    and date. It starts as a draft. **Quick build** creates pallets with their
    codes; **Pick existing pallets** adds ones already in the system.
 3. **🖨️ Print paperwork**: packing list, then one label per pallet with a
