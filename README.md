@@ -22,9 +22,9 @@ See:
 
 ## Modules
 
-### Warehouse Storage (CONRI Services)
-Sidebar: Operations → Warehouse Storage (admin and sales). Tracks every pallet stored
-at CONRI (empty can overflow and finished goods), generates the transfer packing
-list, pallet labels and scheduling email, allocates outbound orders FEFO, and
-reconciles CONRI's inventory report. Workflow, tables and the rules the database
+### Warehouse Storage
+Sidebar: Operations → Warehouse Storage (admin and sales). Tracks every pallet in our
+own storage space behind the building (empty cans, finished goods, packaging), makes
+the pallet codes and labels, picks outbound orders earliest best by first, and bills
+clients for storage. Workflow, tables and the rules the database
 enforces: `src/modules/warehouse/README.md`.

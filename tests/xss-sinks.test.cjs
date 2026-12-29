@@ -193,15 +193,13 @@ for (const [label, re] of FORBIDDEN) {
 // kind, which are constrained by the database. Raised in the same PR that adds
 // them, which is what the ratchet asks for.
 //
-// 2026-09-30: 618 -> 629. warehouse.js, the Warehouse Storage module (pallets
-// at CONRI). It first landed with 26 sinks; fourteen overlay bodies were
+// 2026-09-30: 618 -> 629. warehouse.js, the Warehouse Storage module. It first landed with 26 sinks; fourteen overlay bodies were
 // folded into one ovBody() helper before raising this, leaving eleven: the
 // page shell, setBody(), the overlay shell, ovBody(), ovMsg(), the movement
 // log, the quick-build lot list and hint, the outbound stock table, and the
 // reconciliation result. Every interpolated value goes through the module's
-// esc() (exercised above with the rest). The one party outside Good Liquid
-// that can reach these is CONRI's inventory CSV on the reconciliation tab,
-// and every cell of it is escaped before render.
+// esc() (exercised above with the rest). Its overlays
+// for an outside warehouse were removed 2026-12-29.
 //
 // 2026-10-01: 629 -> 632. The all-quotes list (Pipeline -> 🗂 Quotes) in
 // quote-builder.js: the modal shell (static text only), the status filter

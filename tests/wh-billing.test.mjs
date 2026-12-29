@@ -23,12 +23,12 @@ function check(name, cond, detail) {
 const A = 'client-a', B = 'client-b';
 const sku = (cid, name) => ({ client_id: cid, upc_sku: 'SKU', description: 'Cans', client: cid ? { name } : null });
 const pallets = {
-  p1: { pallet_tag: 'GL-P-000001', conri_pallet_id: '9601', sku: sku(A, 'Atlas') },  // all of October
-  p2: { pallet_tag: 'GL-P-000002', conri_pallet_id: null, sku: sku(A, 'Atlas') },    // in Oct 31, 10pm ET
-  p3: { pallet_tag: 'GL-P-000003', conri_pallet_id: null, sku: sku(A, 'Atlas') },    // pulled Oct 10
-  p4: { pallet_tag: 'GL-P-000004', conri_pallet_id: null, sku: sku(B, 'Perico') },   // arrives Nov 2
-  p5: { pallet_tag: 'GL-P-000005', conri_pallet_id: null, sku: sku(null) },          // our packaging
-  p6: { pallet_tag: 'GL-P-000006', conri_pallet_id: null, sku: sku(B, 'Perico') },   // pulled Sep 30
+  p1: { pallet_tag: 'GL-P-000001', sku: sku(A, 'Atlas') },  // all of October
+  p2: { pallet_tag: 'GL-P-000002', sku: sku(A, 'Atlas') },    // in Oct 31, 10pm ET
+  p3: { pallet_tag: 'GL-P-000003', sku: sku(A, 'Atlas') },    // pulled Oct 10
+  p4: { pallet_tag: 'GL-P-000004', sku: sku(B, 'Perico') },   // arrives Nov 2
+  p5: { pallet_tag: 'GL-P-000005', sku: sku(null) },          // our packaging
+  p6: { pallet_tag: 'GL-P-000006', sku: sku(B, 'Perico') },   // pulled Sep 30
 };
 const mv = (seq, pid, from, to, at, transfer) => ({ seq, pallet_id: pid, from_location: from, to_location: to, at, transfer: transfer || null });
 const moves = [
@@ -60,7 +60,7 @@ check('client rate override applies (Perico Nov: 1 × $25)', nov.find((o) => o.c
 console.log('\nbillLines / invoice fields\n');
 const lines = billLines(atlas, '2026-10');
 check('two lines: storage then pulls', lines.length === 2 && /^Warehouse storage, October 2026: 3 pallets/.test(lines[0].desc) && /^Pallet pulls, October 2026: 1 pallet \(/.test(lines[1].desc), JSON.stringify(lines));
-check('CONRI number preferred over our tag in the line', lines[0].desc.includes('CONRI #9601'));
+check('the line names our own pallet codes', lines[0].desc.includes('GL-P-000001'));
 check('line totals match the bill', lines[0].total === 90 && lines[1].total === 15);
 check('same description format as the manual invoices (dedupe relies on it)',
   /^(Warehouse storage|Pallet pulls), October 2026:/.test(lines[0].desc));

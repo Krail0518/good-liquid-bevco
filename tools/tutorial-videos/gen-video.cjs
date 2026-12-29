@@ -399,14 +399,13 @@ const TRACKER_DATA=(function(){
 
 
 // ── Warehouse billing (Warehouse Storage → 💵 Billing) — demo data only ──
-// Built from warehouse-demo.json, the same invented clients and pallets the
-// long warehouse training uses. One client is shown already billed by the
+// Built from warehouse-demo.json, invented clients and pallets. One client is shown already billed by the
 // automatic run on the 1st (detail.auto), the other is not billed yet.
 const WH_BILLING=(function(){
   const d=JSON.parse(fs.readFileSync(path.join(__dirname,'warehouse-demo.json'),'utf8'));
   const movements=d.wh_pallets.filter(p=>p.location==='conri').map((p,i)=>({seq:i+1,pallet_id:p.id,transfer_id:null,at:p.received_at_conri,from_location:null,to_location:'conri',from_status:null,to_status:'stored',transfer:null}));
   return {clients:d.clients, wh_skus:d.wh_skus, wh_lots:d.wh_lots||[],
-    wh_pallets:d.wh_pallets.map((p,i)=>Object.assign({},p,{conri_pallet_id:p.location==='conri'?String(9488+i):null})),
+    wh_pallets:d.wh_pallets.map(p=>Object.assign({},p)),
     wh_movements:movements,
     wh_billing_rates:[{id:'r-def',client_id:null,storage_per_pallet_month:30,pull_per_pallet:15}],
     wh_billing_statements:[{id:'st1',client_id:'c-demo',period:'2026-10-01',billed_at:'2026-11-01T14:00:00Z',invoice_ref:'GL-20261101',amount:90,detail:{auto:true}}]};
@@ -456,7 +455,7 @@ const STORYBOARDS={
       {say:"Open the Billing tab.", act:{type:'click',sel:'[data-wh="tab"][data-arg="billing"]'}},
       {say:"Pick a month that is over. Here, October.", act:{type:'fill',sel:'#wb-month',text:'2026-10'}},
       {say:"Each client's row shows the math: pallets stored times thirty dollars a month, plus pallets pulled times fifteen dollars.", act:{type:'move',sel:'#cpg-warehouse tr:has-text("Demo Canning Co")'}},
-      {say:"Details lists every pallet, with its CONRI number and its in and out dates.", act:{type:'click',sel:'#cpg-warehouse tr:has-text("Demo Canning Co") [data-wh="billDetail"]'}},
+      {say:"Details lists every pallet, with its code and its in and out dates.", act:{type:'click',sel:'#cpg-warehouse tr:has-text("Demo Canning Co") [data-wh="billDetail"]'}},
       {say:"On the first of every month at nine a.m. Eastern, every client is invoiced for last month and emailed the invoice with a pay link. Their row turns to Billed, with the invoice number.", act:{type:'move',sel:'#cpg-warehouse tr:has-text("Demo Beverage Co")'}},
       {say:"Billing a client yourself before the first? Mark it billed with the invoice number, and the automatic run leaves that client alone.", act:{type:'move',sel:'#cpg-warehouse tr:has-text("Demo Canning Co") [data-wh="billMark"]'}},
       {say:"A client with no email on file is skipped, so keep emails current. After each run you get one summary of what was sent, skipped, or failed."},

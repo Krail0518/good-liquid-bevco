@@ -251,7 +251,7 @@
    "created_by": null,
    "exceptions": null,
    "updated_at": "2026-10-08T14:40:21.445637+00:00",
-   "received_by": "Paul Nolletti (CONRI)",
+   "received_by": "Demo Staff",
    "released_by": "Mike Krail",
    "completed_at": "2026-10-08T14:40:12.400705+00:00",
    "scheduled_at": "2026-10-08T14:00:00+00:00",
@@ -261,7 +261,7 @@
    "transfer_number": "GL-TR-20261008-01",
    "pallets_received": 4,
    "receipt_condition": "good",
-   "conri_confirmation": null
+   "exceptions_note": null
   }
  ],
  "wh_transfer_lines": [

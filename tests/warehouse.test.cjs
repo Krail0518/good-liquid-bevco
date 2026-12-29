@@ -10,19 +10,18 @@
  *   - the dashboard flags an empty-can pallet past 2 days red and a finished
  *     lot under 90 days to best by yellow
  *   - a client name and a SKU description carrying script do not execute
- *     (CLAUDE.md rule 5; CONRI's CSV reaches the page the same way)
- *   - the transfer detail refuses to schedule a SKU never exported to CONRI
+ *     (CLAUDE.md rule 5)
+ *   - a move is two steps: draft, then Complete; a lot on QA hold blocks it
  *   - Print paperwork produces 1 packing list + 7 labels with the seeded
  *     numbers on them: 1,400 cases, 16,800 units, 14,000 lbs, "1 of 7"
- *   - the CONRI CSV export neutralises spreadsheet formulas
- *   - reconciliation reports the right differences
+ *   - CSV cells neutralise spreadsheet formulas
+ *   - nothing on any screen, help text or document names the old warehouse
  *   - outbound allocation is FEFO: earliest best-by first
  *   - BOL pallet sheets: a 14-pallet BOL prints 14 sheets, 1 OF 14 .. 14 OF 14
  *   - BOL upload: the file goes to ai-proxy as a document/image block, the
  *     reply fills the form, script inside a BOL stays text, failures explain
  *   - pallet notes: typed in quick build, shown on the transfer, the dashboard
- *     and pick list, edited per pallet, printed on the packing list and label,
- *     listed in the scheduling email; script in a note stays text
+ *     and pick list, edited per pallet, printed on the packing list and label; script in a note stays text
  *   - 🚚 Ship out: a button on each client line of the dashboard opens the
  *     order with client and item filled in; empty cans ship (no lot needed),
  *     finished goods only from a released lot, packaging never; saving
@@ -72,26 +71,26 @@ const CAMO = { id: 'c-camo', name: 'Camo Energy' };
 const EVIL = { id: 'c-evil', name: 'Evil ' + XSS };
 const SKU = { id: 's-glow', client_id: CAMO.id, upc_sku: '6001390576', description: 'Camo Energy Glow', brand: 'Camo Energy',
   pack: '12 count tray', units_per_case: 12, default_cases_per_pallet: 200, default_pallet_weight_lbs: 2000,
-  default_pallet_height_in: null, inventory_type: 'finished_good', active: true, notes: null, last_exported_at: null, client: CAMO };
+  default_pallet_height_in: null, inventory_type: 'finished_good', active: true, notes: null, client: CAMO };
 const LOT = { id: 'l-628', sku_id: SKU.id, lot_number: '628290B', production_date: '2026-09-28', best_by_date: '2028-03-28', qa_status: 'released' };
 const T1 = { id: 't-1', transfer_number: 'GL-TR-20260930-01', type: 'to_conri_finished', transfer_date: '2026-09-30', status: 'draft',
-  scheduled_at: null, client_id: CAMO.id, client: CAMO, carrier: null, ship_to: null, conri_confirmation: null, released_by: 'Mike Krail', notes: null };
+  scheduled_at: null, client_id: CAMO.id, client: CAMO, carrier: null, ship_to: null, released_by: 'Mike Krail', notes: null };
 const SEED_PALLETS = [1, 2, 3, 4, 5, 6, 7].map((i) => ({
   id: 'p-' + i, pallet_tag: 'GL-P-00000' + i, cases: 200, weight_lbs: 2000, height_in: null, location: 'good_liquid', status: 'staged',
   current_transfer_id: T1.id, received_at_conri: null, expected_pull_date: null, notes: i === 2 ? 'Shrink wrap torn, rewrapped' : null, sku: SKU, lot: LOT, line_no: i }));
 
-// Dashboard stock at CONRI: one lot close to best-by, one empty-can pallet
+// Dashboard stock in storage: one lot close to best-by, one empty-can pallet
 // in storage 3 days, and one carrying script in its description.
-const SKU_SOON = Object.assign({}, SKU, { id: 's-soon', upc_sku: '012345678905', description: 'Soon Lot Soda', last_exported_at: '2026-09-01T00:00:00Z' });
+const SKU_SOON = Object.assign({}, SKU, { id: 's-soon', upc_sku: '012345678905', description: 'Soon Lot Soda' });
 const LOT_SOON = { id: 'l-soon', sku_id: 's-soon', lot_number: 'SOON1', production_date: '2026-06-01', best_by_date: isoDaysFromNow(30), qa_status: 'released' };
 const LOT_LATER = { id: 'l-later', sku_id: 's-soon', lot_number: 'LATER1', production_date: '2026-07-01', best_by_date: isoDaysFromNow(300), qa_status: 'released' };
 const SKU_CANS = Object.assign({}, SKU, { id: 's-cans', upc_sku: 'CAN-12OZ', description: 'Empty 12oz cans', inventory_type: 'empty_can', units_per_case: null });
 const SKU_EVIL = Object.assign({}, SKU, { id: 's-evil', client_id: EVIL.id, client: EVIL, upc_sku: '999', description: 'Evil ' + XSS });
 const threeDaysAgo = new Date(Date.now() - 3 * 86400000 - 3600000).toISOString();
-const CONRI_PALLETS = [
+const STORED_PALLETS = [
   { id: 'q-1', pallet_tag: 'GL-P-000101', cases: 100, weight_lbs: 1800, location: 'conri', status: 'stored', current_transfer_id: null,
     received_at_conri: '2026-09-10T12:00:00Z', sku: SKU_SOON, lot: LOT_LATER },
-  { id: 'q-2', pallet_tag: 'GL-P-000102', conri_pallet_id: '9701', cases: 100, weight_lbs: 1800, location: 'conri', status: 'stored', current_transfer_id: null,
+  { id: 'q-2', pallet_tag: 'GL-P-000102', cases: 100, weight_lbs: 1800, location: 'conri', status: 'stored', current_transfer_id: null,
     received_at_conri: '2026-09-12T12:00:00Z', sku: SKU_SOON, lot: LOT_SOON },
   { id: 'q-3', pallet_tag: 'GL-P-000103', cases: 50, location: 'conri', status: 'stored', current_transfer_id: null,
     received_at_conri: threeDaysAgo, expected_pull_date: isoDaysFromNow(-1), sku: SKU_CANS, lot: null, notes: 'Back for Camo run ' + XSS },
@@ -102,15 +101,15 @@ const CONRI_PALLETS = [
 // Good Liquid's own packaging: no client anywhere.
 const SKU_TRAY = { id: 's-tray', client_id: null, client: null, upc_sku: 'TRAY12SLIM-1800', description: '12 ct Carrier Tray, Slim Cans ' + XSS,
   brand: null, pack: '150/cs', units_per_case: 150, default_cases_per_pallet: null, default_pallet_weight_lbs: null,
-  default_pallet_height_in: null, inventory_type: 'packaging', active: true, notes: null, last_exported_at: null };
+  default_pallet_height_in: null, inventory_type: 'packaging', active: true, notes: null };
 const T2 = { id: 't-2', transfer_number: 'GL-TR-20261008-01', type: 'to_conri_packaging', transfer_date: '2026-10-08', status: 'draft',
-  scheduled_at: null, client_id: null, client: null, carrier: null, ship_to: null, conri_confirmation: null, released_by: 'Mike Krail', notes: null };
+  scheduled_at: null, client_id: null, client: null, carrier: null, ship_to: null, released_by: 'Mike Krail', notes: null };
 // An empty-can move for a client with no empty-can item yet.
 const T3 = { id: 't-3', transfer_number: 'GL-TR-20261008-02', type: 'to_conri_overflow', transfer_date: '2026-10-08', status: 'draft',
-  scheduled_at: null, client_id: EVIL.id, client: EVIL, carrier: null, ship_to: null, conri_confirmation: null, released_by: 'Mike Krail', notes: null };
+  scheduled_at: null, client_id: EVIL.id, client: EVIL, carrier: null, ship_to: null, released_by: 'Mike Krail', notes: null };
 const TRAY_PALLET = { id: 'p-tray', pallet_tag: 'GL-P-000200', cases: 2, weight_lbs: 300, height_in: 60, location: 'good_liquid', status: 'staged',
   current_transfer_id: T2.id, received_at_conri: null, expected_pull_date: null, notes: null, sku: SKU_TRAY, lot: null, line_no: 1 };
-CONRI_PALLETS.push({ id: 'q-5', pallet_tag: 'GL-P-000105', cases: 4, location: 'conri', status: 'stored', current_transfer_id: null,
+STORED_PALLETS.push({ id: 'q-5', pallet_tag: 'GL-P-000105', cases: 4, location: 'conri', status: 'stored', current_transfer_id: null,
   received_at_conri: '2026-10-01T12:00:00Z', sku: SKU_TRAY, lot: null });
 
 const FIX = {
@@ -118,7 +117,7 @@ const FIX = {
   wh_transfers: [T1, T2, T3],
   wh_transfer_lines: SEED_PALLETS.map((p) => ({ transfer_id: T1.id, line_no: p.line_no, pallet: p }))
     .concat([{ transfer_id: T2.id, line_no: 1, pallet: TRAY_PALLET }]),
-  wh_pallets: SEED_PALLETS.concat(CONRI_PALLETS, [TRAY_PALLET]),
+  wh_pallets: SEED_PALLETS.concat(STORED_PALLETS, [TRAY_PALLET]),
   // Billing: Camo's q-1 arrived 09/15 and was pulled back 10/03; q-2 arrived
   // 10/31. Evil's q-4 is a ✂ split (no transfer), there since 09/20. The
   // tray pallet q-5 is Good Liquid's own: listed, never billed.
@@ -237,7 +236,7 @@ const server = http.createServer((req, res) => {
     yellowRows: [...document.querySelectorAll('#wh-body tr')].filter((r) => /245,\s*200,\s*66/.test(r.getAttribute('style') || '')).map((r) => r.innerText),
     xss: window.__xss === 1 || !!document.querySelector('#cpg-warehouse img'),
   }));
-  check('dashboard totals pallets at CONRI', /PALLETS AT CONRI\s*5/.test(dash.text), dash.text.slice(0, 200));
+  check('dashboard totals pallets in storage', /PALLETS IN STORAGE\s*5/.test(dash.text), dash.text.slice(0, 200));
   check('Good Liquid packaging is grouped under its own owner, not "unknown client"',
     /Good Liquid \(own packaging\)/.test(dash.text) && /TRAY12SLIM-1800/.test(dash.text) && /\(packaging\)/.test(dash.text) && !/unknown client/.test(dash.text), dash.text);
   check('empty cans past 2 days are flagged red', dash.redRows.some((r) => /GL-P-000103/.test(r) && /3 days/.test(r)), JSON.stringify(dash.redRows));
@@ -246,9 +245,10 @@ const server = http.createServer((req, res) => {
   check('script in a client name / SKU description does not run', !dash.xss);
   check('the escaped payload is shown as text', /<img src=x/.test(dash.text));
   check('dashboard lists every pallet with its note (empties table and pallet list)',
-    /Every pallet at CONRI/.test(dash.text) && (dash.text.match(/Back for Camo run/g) || []).length === 2, dash.text);
-  check('dashboard shows CONRI pallet numbers and counts the pallets without one',
-    /9701/.test(dash.text) && /NO CONRI #\s*4/.test(dash.text) && /4 pallets have no CONRI # yet/.test(dash.text), dash.text.slice(0, 400));
+    /Every pallet in storage/.test(dash.text) && (dash.text.match(/Back for Camo run/g) || []).length === 2, dash.text);
+  // No screen may name the old warehouse (the stored codes are hidden).
+  const OLD = /conri|\bpaul\b|nolletti/i;
+  check('dashboard does not name the old warehouse', !OLD.test(dash.text), (dash.text.match(OLD) || []).join());
 
   // ── Transfers list -> detail ──────────────────────────────────────
   await page.click('[data-wh="tab"][data-arg="transfers"]');
@@ -257,17 +257,19 @@ const server = http.createServer((req, res) => {
   check('transfer list shows the seeded transfer with 7 pallets, 1,400 cases',
     /GL-TR-20260930-01/.test(listRow) && /\b7\b/.test(listRow) && /1,400/.test(listRow), listRow);
   const glRow = await page.evaluate(() => document.querySelector('[data-wh="openTransfer"][data-arg="t-2"]').innerText);
-  check('a packaging transfer lists Good Liquid as the owner', /To CONRI: packaging \(trays, lids, cartons\)/.test(glRow) && /Good Liquid \(own packaging\)/.test(glRow), glRow);
+  check('a packaging transfer lists Good Liquid as the owner', /Into storage: packaging \(trays, lids, cartons\)/.test(glRow) && /Good Liquid \(own packaging\)/.test(glRow), glRow);
   await page.click('[data-wh="openTransfer"][data-arg="t-1"]');
   await page.waitForSelector('[data-wh="printPaperwork"]', { timeout: 5000 });
   const detail = await page.evaluate(() => ({
     text: document.getElementById('wh-body').innerText,
-    schedDisabled: !!(document.querySelector('[data-wh="scheduleTransfer"]') || {}).disabled,
+    btn: ((b) => b ? (b.disabled ? 'off' : 'on') : 'none')(document.querySelector('[data-wh="completeTransfer"]')),
+    old: [...document.querySelectorAll('#wh-body [data-wh]')].map((b) => b.getAttribute('data-wh')).filter((x) => /sched|email|receipt|export/i.test(x)),
   }));
   check('detail lists pallets "1 of 7" through "7 of 7"', /1 of 7/.test(detail.text) && /7 of 7/.test(detail.text));
   check('detail totals 7 pallets, 1,400 cases, 16,800 units, 14,000 lbs',
     /7 pallets · 1,400 cases · 16,800 units · 14,000 lbs/.test(detail.text), detail.text.slice(0, 400));
-  check('a SKU never exported to CONRI blocks scheduling', detail.schedDisabled && /never been exported/.test(detail.text));
+  check('a draft offers ✓ Complete straight away, with no scheduling, email or export step', detail.btn === 'on' && detail.old.length === 0, JSON.stringify([detail.btn, detail.old]));
+  check('transfer detail does not name the old warehouse', !OLD.test(detail.text));
   check('a 10-digit UPC is warned about, not rejected', /UPC has 10 digits/.test(detail.text));
   check('detail shows the pallet note and a way to add one', /Shrink wrap torn, rewrapped/.test(detail.text) && /\+ Note/.test(detail.text));
 
@@ -282,14 +284,15 @@ const server = http.createServer((req, res) => {
     check('PDF is named for the transfer', pdf.name === 'GL-TR-20260930-01_paperwork.pdf', pdf.name);
     check('PDF has 8 pages: packing list + 7 labels', pages === 8, 'pages=' + pages);
     check('packing list header and number', has('TRANSFER PACKING LIST') && has('Transfer # GL-TR-20260930-01') && has('Transfer date: 09/30/2026'));
-    check('ship to is CONRI, attn Paul Nolletti', has('CONRI Services, Inc.') && has('Attn: Paul Nolletti'));
+    check('goes from the building to our storage behind it', has('Good Liquid Bev Co Storage') && has('Warehouse behind 2011 51st Ave E, Unit 100'));
+    check('paperwork does not name the old warehouse', !OLD.test(pdf.raw));
     check('table rows carry pallet, UPC, lot, best by, prod date', has('1 of 7') && has('7 of 7') && has('6001390576') && has('628290B') && has('03/28/2028') && has('09/28/2026'));
     check('totals: 7 pallets, 1,400 cases, 16,800 units, 2,000 lbs each, 14,000 total',
       has('1,400') && has('16,800') && has('2,000 lbs') && /Total weight: 14,000 lbs/.test(pdf.raw));
-    check('storage note for finished goods', has('Storage: finished goods, racked, FEFO by best by date'));
-    check('receiving block and both signature lines', has('RECEIVING') && has('Released by \\(Good Liquid\\)') && has('Received by \\(CONRI\\)'));
+    check('storage note for finished goods', has('Storage: finished goods, FEFO by best by date'));
+    check('receiving block and both signature lines', has('RECEIVING') && has('Released by') && has('Received by'));
     check('labels: product, pallet 1/7 .. 7/7, tag under barcode', has('CAMO ENERGY GLOW') && has('1/7') && has('7/7') && has('LOT 628290B     GL-P-000001'));
-    check('label footer names the route', has('GL-TR-20260930-01   |   09/30/2026   |   Good Liquid Bev Co to CONRI Services'));
+    check('label footer names the route', has('GL-TR-20260930-01   |   09/30/2026   |   Production to storage'));
     check('the note prints under its packing-list row and on its label', has('Note: Shrink wrap torn, rewrapped') && has('NOTE') && /\(Shrink wrap torn, rewrapped\)/.test(pdf.raw));
     if (process.env.WH_PDF_OUT) fs.writeFileSync(process.env.WH_PDF_OUT, Buffer.from(pdf.raw, 'binary'));
   }
@@ -298,10 +301,7 @@ const server = http.createServer((req, res) => {
   const pure = await page.evaluate(() => {
     const I = window.glWhInternals;
     const widths = window.glWhCode128('GL-P-000001');
-    const csv = I.skuCsv([{ upc_sku: '6001390576', description: '=HYPERLINK("http://x","y")', brand: 'Camo, Inc', units_per_case: 12,
-      default_cases_per_pallet: 200, default_pallet_weight_lbs: 2000, inventory_type: 'finished_good' }]);
-    const rec = I.reconcile(I.parseCsv('Item Number,Lot #,Pallets,Cases On Hand\r\n6001390576,628290B,6,"1,200"\r\nCAN-12OZ,,1,50\r\n'),
-      [1, 2, 3, 4, 5, 6, 7].map((i) => ({ cases: 200, sku: { upc_sku: '6001390576', description: 'Glow' }, lot: { lot_number: '628290B' } })));
+    const csv = I.csvCell('=HYPERLINK("http://x","y")') + '|' + I.csvCell('Camo, Inc');
     const stock = [
       { id: 'a', pallet_tag: 'A', received_at_conri: '2026-09-01', sku: { id: 's' }, lot: { best_by_date: '2027-06-01', qa_status: 'released' } },
       { id: 'b', pallet_tag: 'B', received_at_conri: '2026-09-05', sku: { id: 's' }, lot: { best_by_date: '2027-01-01', qa_status: 'released' } },
@@ -313,20 +313,14 @@ const server = http.createServer((req, res) => {
     return {
       cansAlloc: cans.pallets.map((p) => p.id), cansShort: cans.short,
       modules: widths.reduce((a, b) => a + b, 0), bars: widths.length,
-      csv, rec: rec.rows, alloc: alloc.pallets.map((p) => p.id), short: I.allocateFefo(stock, { s: 4 }).short,
+      csv, alloc: alloc.pallets.map((p) => p.id), short: I.allocateFefo(stock, { s: 4 }).short,
       upc10: I.upcWarning('6001390576'), upc12: I.upcWarning('012345678905'), pkgUpc: I.upcWarning('TRAY12-1800', 'packaging'),
       date: I.fmtDate('2026-09-30'),
     };
   });
   check('Code 128 of an 11-char tag is 156 modules (start + 11 + check + stop)', pure.modules === 156 && pure.bars === 85, JSON.stringify(pure));
-  check('CSV export neutralises a leading "="', /,"'=HYPERLINK\(""http:\/\/x"",""y""\)",/.test(pure.csv), pure.csv);
+  check('CSV neutralises a leading "="', pure.csv.split('|')[0] === '"\'=HYPERLINK(""http://x"",""y"")"', pure.csv);
   check('CSV quotes a comma in the brand', /"Camo, Inc"/.test(pure.csv));
-  check('CSV has CONRI\'s seven columns', pure.csv.split('\r\n')[0] ===
-    'SKU/Item Number,Description,Brand/Customer,Case Pack,Cases per Pallet,Pallet Weight (lbs),Inventory Type');
-  const glow = pure.rec.find((r) => r.sku === '6001390576');
-  const cans = pure.rec.find((r) => r.sku === 'CAN-12OZ');
-  check('reconciliation: CONRI shows 1 pallet / 200 cases fewer', glow && glow.dp === -1 && glow.dc === -200 && !glow.match, JSON.stringify(glow));
-  check('reconciliation: a line only CONRI has is reported', cans && cans.theirsP === 1 && cans.oursP === 0 && !cans.match);
   check('FEFO: earliest best-by first, then first received; held lots skipped', JSON.stringify(pure.alloc) === '["c","b"]', JSON.stringify(pure.alloc));
   check('allocation reports a shortfall rather than under-shipping', pure.short.length === 1, JSON.stringify(pure.short));
   check('empty cans ship without a lot', JSON.stringify(pure.cansAlloc) === '["e1"]' && pure.cansShort.length === 0, JSON.stringify(pure));
@@ -334,15 +328,26 @@ const server = http.createServer((req, res) => {
   check('a packaging item number is not warned about as a short UPC', pure.pkgUpc === '', pure.pkgUpc);
   check('date-only values are not shifted by timezone', pure.date === '09/30/2026');
 
-  // ── Scheduling email ──────────────────────────────────────────────
-  await page.click('[data-wh="schedEmail"]');
-  await page.waitForSelector('#wem-body', { timeout: 5000 });
-  const mail = await page.evaluate(() => ({ body: document.getElementById('wem-body').value, href: document.getElementById('wem-open').getAttribute('href') }));
-  check('scheduling email goes to CONRI', /^mailto:pnolletti%40conriservices\.com\?subject=/.test(mail.href), mail.href.slice(0, 80));
-  check('email lists pallets, client, SKU, lot and dimensions',
-    /Pallets: 7/.test(mail.body) && /Client \/ brand: Camo Energy/.test(mail.body) && /6001390576/.test(mail.body) &&
-    /lot 628290B/.test(mail.body) && /48 x 40 in footprint/.test(mail.body) && /2,000 lbs each/.test(mail.body), mail.body);
-  check('email lists pallet notes for CONRI', /Pallet notes:\n  - GL-P-000002: Shrink wrap torn, rewrapped/.test(mail.body), mail.body);
+  // ── Complete: draft -> completed in one step ──────────────────────
+  await page.evaluate(() => { window.__writes = []; });
+  await page.click('[data-wh="completeTransfer"]');
+  await page.waitForSelector('#wc-by', { timeout: 5000 });
+  const who = await page.evaluate(() => document.getElementById('wc-by').value);
+  check('Complete fills in who moved it', who === 'Test Admin', who);
+  await page.click('#wc-save');
+  await page.waitForFunction(() => window.__writes.length > 0, null, { timeout: 5000 });
+  const done = await page.evaluate(() => window.__writes);
+  check('Complete saves once, straight to completed, with the counts', done.length === 1 && done[0].table === 'wh_transfers' && done[0].payload.status === 'completed' &&
+    done[0].payload.pallets_received === 7 && done[0].payload.cases_received === 1400 && JSON.stringify(done[0].filters) === JSON.stringify([['id', 't-1']]), JSON.stringify(done));
+  const hold = await page.evaluate(() => {
+    const I = window.glWhInternals, s = { id: 'x', upc_sku: '012345678905', inventory_type: 'finished_good' };
+    const d = new Date(); const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return { held: I.lineIssues({ type: 'to_conri_finished' }, [{ pallet_tag: 'A', sku: s, lot: { lot_number: 'L9', qa_status: 'hold' } }]).block,
+      none: I.lineIssues({ type: 'to_conri_finished' }, [{ pallet_tag: 'A', sku: s, lot: null }]).block,
+      today: I.moveStamp(today), past: new Date(I.moveStamp('2026-10-05')).getDate() };
+  });
+  check('a lot on QA hold, or no lot, still blocks finished goods', /QA HOLD/.test(hold.held.join()) && /no lot/.test(hold.none.join()), JSON.stringify(hold));
+  check('a move dated today is stamped on completion; a past date keeps its day', hold.today === null && hold.past === 5, JSON.stringify(hold));
 
   // Edit one pallet's note: the write is checked and goes to that pallet only.
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
@@ -356,16 +361,6 @@ const server = http.createServer((req, res) => {
   const nw = await page.evaluate(() => window.__writes[0]);
   check('saving a note updates only that pallet, trimmed', nw.table === 'wh_pallets' && nw.op === 'update' &&
     nw.payload.notes === 'Rewrapped by Mike ' + XSS && JSON.stringify(nw.filters) === JSON.stringify([['id', 'p-2']]), JSON.stringify(nw));
-
-  // ── Export writes the stamp and checks it ─────────────────────────
-  await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
-  await page.click('[data-wh="tab"][data-arg="skus"]');
-  await page.waitForSelector('[data-wh="exportSkus"]', { timeout: 5000 });
-  await page.evaluate(() => { URL.createObjectURL = () => 'blob:x'; });
-  await page.click('[data-wh="exportSkus"]');
-  await page.waitForFunction(() => window.__writes.length > 0, null, { timeout: 5000 });
-  const w = await page.evaluate(() => window.__writes);
-  check('export stamps last_exported_at on the exported SKUs', w.length === 1 && w[0].table === 'wh_skus' && w[0].op === 'update' && !!w[0].payload.last_exported_at, JSON.stringify(w));
 
   // ── BOL pallet sheets ─────────────────────────────────────────────
   const bolPure = await page.evaluate(() => {
@@ -397,7 +392,7 @@ const server = http.createServer((req, res) => {
   const btnText = await page.evaluate(() => document.getElementById('wh-bol-print').textContent);
   check('the print button counts the sheets as you type', /Print 14 pallet sheets/.test(btnText), btnText);
   // Switching tabs and back keeps what was typed.
-  await page.click('[data-wh="tab"][data-arg="recon"]');
+  await page.click('[data-wh="tab"][data-arg="outbound"]');
   await page.click('[data-wh="tab"][data-arg="bol"]');
   await page.waitForSelector('#wh-bol-bol', { timeout: 5000 });
   const kept = await page.evaluate(() => ({ bol: document.getElementById('wh-bol-bol').value, client: document.getElementById('wh-bol-client').value,
@@ -422,7 +417,7 @@ const server = http.createServer((req, res) => {
   // ── BOL upload, read by AI ────────────────────────────────────────
   const aiPure = await page.evaluate(() => {
     const F = window.glWhInternals.bolFromAi;
-    const ok = F('Here you go:\n```json\n{"bol_number":"BOL-9","po_number":"PO-1","ship_date":"2026-10-07","carrier":"XPO","shipper":"CAMO ENERGY LLC c/o CONRI","consignee":"Publix","ship_to":"Publix DC\\nLakeland, FL","product":"Glow 12oz","lot":"628290B","pallet_count":14,"cases_per_pallet":120}\n```', ['Camo Energy', 'Evil']);
+    const ok = F('Here you go:\n```json\n{"bol_number":"BOL-9","po_number":"PO-1","ship_date":"2026-10-07","carrier":"XPO","shipper":"CAMO ENERGY LLC c/o Good Liquid","consignee":"Publix","ship_to":"Publix DC\\nLakeland, FL","product":"Glow 12oz","lot":"628290B","pallet_count":14,"cases_per_pallet":120}\n```', ['Camo Energy', 'Evil']);
     const bad = F('{"bol_number":"X","pallet_count":"lots","ship_date":"Oct 7","cases_per_pallet":2.5,"shipper":{"x":1}}', []);
     let thrown = '';
     try { F('Sorry, I cannot read that.', []); } catch (e) { thrown = e.message; }
@@ -488,14 +483,15 @@ const server = http.createServer((req, res) => {
   await page.waitForSelector('[data-wh="printPaperwork"]', { timeout: 5000 });
   const pk = await page.evaluate(() => ({
     text: document.getElementById('wh-body').innerText,
-    schedDisabled: !!(document.querySelector('[data-wh="scheduleTransfer"]') || {}).disabled,
+    btn: ((b) => b ? (b.disabled ? 'off' : 'on') : 'none')(document.querySelector('[data-wh="completeTransfer"]')),
+    old: [...document.querySelectorAll('#wh-body [data-wh]')].map((b) => b.getAttribute('data-wh')).filter((x) => /sched|email|receipt|export/i.test(x)),
     quick: !!document.querySelector('[data-wh="quickBuild"]'),
     xss: window.__xss === 1 || !!document.querySelector('#wh-body img'),
   }));
   check('packaging transfer detail names the move and the owner',
-    /To CONRI: packaging \(trays, lids, cartons\) · Good Liquid \(own packaging\)/.test(pk.text), pk.text.slice(0, 300));
+    /Into storage: packaging \(trays, lids, cartons\) · Good Liquid \(own packaging\)/.test(pk.text), pk.text.slice(0, 300));
   check('packaging is inbound: quick build is offered', pk.quick);
-  check('a packaging SKU never exported to CONRI blocks scheduling', pk.schedDisabled && /TRAY12SLIM-1800 has never been exported/.test(pk.text));
+  check('a packaging move can be completed without any export step', pk.btn === 'on' && !OLD.test(pk.text), pk.btn);
   check('no UPC-length warning on a packaging item number', !/UPC has \d+ digits/.test(pk.text), pk.text.slice(0, 400));
   check('script in a packaging description does not run', !pk.xss);
   if (JSPDF) {
@@ -506,7 +502,7 @@ const server = http.createServer((req, res) => {
     const phas = (x) => ppdf.raw.indexOf('(' + x) >= 0;
     check('packaging PDF: packing list + 1 label', (ppdf.raw.match(/\/Type \/Page\b/g) || []).length === 2 && ppdf.name === 'GL-TR-20261008-01_paperwork.pdf', ppdf.name);
     check('packaging PDF: owner, move, storage note, item and label banner',
-      phas('Good Liquid \\(own packaging\\)') && phas('To CONRI: packaging \\(trays, lids, cartons\\)') && phas('Storage: packaging supplies') &&
+      phas('Good Liquid \\(own packaging\\)') && phas('Into storage: packaging \\(trays, lids, cartons\\)') && phas('Storage: packaging supplies') &&
       phas('TRAY12SLIM-1800') && phas('PACKAGING SUPPLIES  |  PROPERTY OF GOOD LIQUID BEV CO') && phas('1/1'));
     if (process.env.WH_PKG_OUT) fs.writeFileSync(process.env.WH_PKG_OUT, Buffer.from(ppdf.raw, 'binary'));
   }
@@ -575,7 +571,7 @@ const server = http.createServer((req, res) => {
   await page.selectOption('#wnt-client', '__gl__');
   await page.click('#wnt-save');
   const refused = await page.evaluate(() => ({ msg: document.querySelector('.wh-ov-msg').innerText, writes: window.__writes.length }));
-  check('Good Liquid cannot be the owner of a finished-goods move', /only go to CONRI as packaging/.test(refused.msg) && refused.writes === 0, JSON.stringify(refused));
+  check('Good Liquid cannot be the owner of a finished-goods move', /only go into storage as packaging/.test(refused.msg) && refused.writes === 0, JSON.stringify(refused));
 
   // New SKU: picking Good Liquid makes it packaging, and the insert has no client.
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
@@ -616,10 +612,6 @@ const server = http.createServer((req, res) => {
   check('saving moves the item (and so its pallets) to the client, still packaging', skuOw.table === 'wh_skus' && skuOw.op === 'update' &&
     skuOw.payload.client_id === 'c-camo' && skuOw.payload.inventory_type === 'packaging' && JSON.stringify(skuOw.filters) === JSON.stringify([['id', 's-tray']]), JSON.stringify(skuOw));
 
-  const pcsv = await page.evaluate(() => window.glWhInternals.skuCsv([{ upc_sku: 'TRAY24-600', description: '24 ct tray', client: null,
-    units_per_case: 150, inventory_type: 'packaging' }]).split('\r\n')[1]);
-  check('CONRI CSV labels packaging and names Good Liquid as the customer', pcsv === 'TRAY24-600,24 ct tray,Good Liquid Bev Co,150,,,Packaging', pcsv);
-
   // ── 🚚 Ship out (LTL) ─────────────────────────────────────────────
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
   await page.click('[data-wh="tab"][data-arg="dashboard"]');
@@ -629,7 +621,7 @@ const server = http.createServer((req, res) => {
     btns: [...document.querySelectorAll('[data-wh="shipSku"]')].map((b) => b.getAttribute('data-arg2')),
   }));
   check('a Ship out (LTL) button sits at the top of the page', ships.header);
-  check('each client item at CONRI has one 🚚 Ship button; Good Liquid packaging has none',
+  check('each client item in storage has one 🚚 Ship button; Good Liquid packaging has none',
     ships.btns.includes('s-soon') && ships.btns.includes('s-cans') && !ships.btns.includes('s-tray') &&
     ships.btns.filter((x) => x === 's-soon').length === 1, JSON.stringify(ships));
   await page.click('[data-wh="shipSku"][data-arg2="s-soon"]');
@@ -654,72 +646,14 @@ const server = http.createServer((req, res) => {
   check('the order is LTL and allocated', ow && ow.payload.ship_method === 'LTL' && ow.payload.status === 'allocated' && ow.payload.client_id === 'c-camo', JSON.stringify(ow));
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); });
 
-  // ── CONRI pallet numbers, split, CONRI receipt ────────────────────
-  // The real ticket, as the AI returns it: transaction 3032503, three Slim
-  // pallets (9606, 9607, 9612), two Standard (9608, 9609), one 24 ct (9611).
-  const RECEIPT_REPLY = 'Here it is:\n```json\n' + JSON.stringify({
-    transaction: '3032503', reference: '477256', received_date: '2026-10-09',
-    pallets: [
-      { pallet: '9606', sku: 'TRAY12SLIM-1800', description: '12 CT TRAY, SLIM CANS 150/CS', qty: 1 },
-      { pallet: '9607', sku: 'TRAY12SLIM-1800', qty: 1 },
-      { pallet: '9612', sku: 'TRAY12SLIM-1800', qty: 1 },
-      { pallet: '9608', sku: 'TRAY12-1800', qty: 1 },
-      { pallet: '9609', sku: 'TRAY12-1800', qty: 1 },
-      { pallet: '9611', sku: 'TRAY24-600', qty: 1 },
-      { pallet: '9611', sku: 'TRAY24-600', qty: 1 },
-      { pallet: XSS, sku: 'X', qty: 1 },
-      { pallet: { a: 1 }, sku: 'Y' },
-    ] }) + '\n```';
-  const rc = await page.evaluate((reply) => {
-    const W = window.glWhInternals;
-    const r = W.receiptFromAi(reply);
-    const sku = (code) => ({ upc_sku: code });
-    const ours = [
-      { id: 'a', pallet_tag: 'GL-P-000026', cases: 2, sku: sku('TRAY12SLIM-1800') },
-      { id: 'b', pallet_tag: 'GL-P-000027', cases: 2, sku: sku('TRAY12-1800') },
-      { id: 'c', pallet_tag: 'GL-P-000028', cases: 1, sku: sku('TRAY24-SLK-1200') },
-      { id: 'd', pallet_tag: 'GL-P-000029', cases: 1, sku: sku('TRAY24-600') },
-    ];
-    const show = (m) => m.rows.map((x) => x.r.pallet + '>' + (x.pallet ? x.pallet.pallet_tag.slice(-2) : (/Split/.test(x.why) ? 'SPLIT?' : '-'))).join(' ') +
-      ' | left ' + m.unmatched.map((p) => p.pallet_tag.slice(-2)).join(',');
-    const before = show(W.matchReceipt(r, ours));
-    // After splitting 26 and 27 (GL-P-000030, -31), and with 9606 already typed on 26.
-    const split = ours.concat([{ id: 'e', pallet_tag: 'GL-P-000030', cases: 1, sku: sku('TRAY12SLIM-1800') },
-                               { id: 'f', pallet_tag: 'GL-P-000031', cases: 1, sku: sku('TRAY12-1800') }]);
-    split[0] = Object.assign({}, split[0], { cases: 1, conri_pallet_id: '9606' });
-    const m2 = W.matchReceipt(r, split);
-    let thrown = '';
-    try { W.receiptFromAi('no json here'); } catch (e) { thrown = e.message; }
-    return { r, before, after: show(m2), why12: m2.rows.find((x) => x.r.pallet === '9612').why, thrown,
-             pull: W.pullRef({ pallet_tag: 'GL-P-000027', conri_pallet_id: '9608' }), pullNone: W.pullRef({ pallet_tag: 'GL-P-000027' }) };
-  }, RECEIPT_REPLY);
-  check('receipt: transaction, reference and date are read', rc.r.transaction === '3032503' && rc.r.reference === '477256' && rc.r.received_date === '2026-10-09', JSON.stringify(rc.r));
-  check('receipt: six pallets; a duplicate, a script and an object are dropped',
-    rc.r.pallets.map((x) => x.pallet).join(',') === '9606,9607,9612,9608,9609,9611', JSON.stringify(rc.r.pallets));
-  check('receipt without JSON is an error', /did not return/.test(rc.thrown), rc.thrown);
-  check('match: one CONRI number per record by item; extra CONRI pallets ask for a split; the Sleek tray is left over',
-    rc.before === '9606>26 9607>SPLIT? 9612>SPLIT? 9608>27 9609>SPLIT? 9611>29 | left 28', rc.before);
-  check('match after splitting: every Slim and Standard number lands on its own record, a typed number is kept',
-    rc.after === '9606>26 9607>30 9612>- 9608>27 9609>31 9611>29 | left 28', rc.after);
-  check('match: the extra Slim pallet says it may be listed under the wrong item', /wrong item/.test(rc.why12), rc.why12);
-  check('pull requests name the CONRI number first', rc.pull === 'CONRI #9608 (our GL-P-000027)' && /no CONRI # recorded/.test(rc.pullNone), rc.pull + ' / ' + rc.pullNone);
-
-  // Edit CONRI # + note in one dialog; a leading # is dropped.
-  await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
+  // ── Owner, split ──────────────────────────────────────────────────
+  await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); });
   await page.click('[data-wh="tab"][data-arg="dashboard"]');
-  await page.waitForSelector('[data-wh="editPalletNote"][data-arg="q-3"]', { timeout: 5000 });
-  await page.click('[data-wh="editPalletNote"][data-arg="q-3"]');
-  await page.waitForSelector('#wpn-conri', { timeout: 5000 });
-  await page.fill('#wpn-conri', ' #9610 ');
-  await page.click('#wpn-save');
-  await page.waitForFunction(() => window.__writes.length > 0, null, { timeout: 5000 });
-  const cw = await page.evaluate(() => window.__writes[0]);
-  check('saving a CONRI # updates that pallet, cleaned, with its note kept', cw.table === 'wh_pallets' && cw.payload.conri_pallet_id === '9610' &&
-    /Back for Camo run/.test(cw.payload.notes) && JSON.stringify(cw.filters) === JSON.stringify([['id', 'q-3']]), JSON.stringify(cw));
+  await page.waitForSelector('[data-wh="editPalletNote"][data-arg="q-5"]', { timeout: 5000 });
 
   // Owner on one pallet: Good Liquid's tray pallet q-5 really belongs to a
   // client. The client has no copy of the item yet, so one is made for them
-  // (same item number, stamp kept), and the pallet moves onto it.
+  // (same item number), and the pallet moves onto it.
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
   await page.click('[data-wh="editPalletNote"][data-arg="q-5"]');
   await page.waitForSelector('#wpn-owner', { timeout: 5000 });
@@ -736,11 +670,11 @@ const server = http.createServer((req, res) => {
     JSON.stringify(palUpd.filters) === JSON.stringify([['id', 'q-5']]), JSON.stringify(pow));
   await page.waitForSelector('[data-wh="splitPallet"][data-arg="q-5"]', { timeout: 5000 });
 
-  // ✂ Split: a 4-case tray pallet at CONRI, 1 case off with its CONRI #.
+  // ✂ Split: a 4-case tray pallet in storage, 1 case off.
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
   await page.waitForSelector('[data-wh="splitPallet"][data-arg="q-5"]', { timeout: 5000 });
   const splitBtns = await page.evaluate(() => [...document.querySelectorAll('[data-wh="splitPallet"]')].map((b) => b.getAttribute('data-arg')).sort().join(','));
-  check('✂ Split is offered on every multi-case pallet at CONRI', splitBtns === 'q-1,q-2,q-3,q-4,q-5', splitBtns);
+  check('✂ Split is offered on every multi-case pallet in storage', splitBtns === 'q-1,q-2,q-3,q-4,q-5', splitBtns);
   await page.click('[data-wh="splitPallet"][data-arg="q-5"]');
   await page.waitForSelector('#wsp-cases', { timeout: 5000 });
   await page.fill('#wsp-cases', '4');
@@ -748,34 +682,11 @@ const server = http.createServer((req, res) => {
   const tooMany = await page.evaluate(() => ({ msg: document.querySelector('#wh-split .wh-ov-msg').innerText, n: window.__writes.length }));
   check('splitting off every case is refused before anything is sent', /between 1 and 3/.test(tooMany.msg) && tooMany.n === 0, JSON.stringify(tooMany));
   await page.fill('#wsp-cases', '1');
-  await page.fill('#wsp-conri', '9609');
   await page.click('#wsp-save');
-  await page.waitForFunction(() => window.__writes.length >= 2, null, { timeout: 5000 });
+  await page.waitForFunction(() => window.__writes.length >= 1, null, { timeout: 5000 });
   const spw = await page.evaluate(() => window.__writes);
-  check('split calls wh_split_pallet once, then saves the new pallet\'s CONRI #',
-    spw[0].table === 'rpc:wh_split_pallet' && spw[0].payload.p_pallet === 'q-5' && spw[0].payload.p_cases === 1 &&
-    spw[1].table === 'wh_pallets' && spw[1].payload.conri_pallet_id === '9609' && JSON.stringify(spw[1].filters) === JSON.stringify([['id', 'p-split-new']]), JSON.stringify(spw));
-
-  // Pull email names CONRI numbers.
-  const pullMail = await page.evaluate(() => {
-    const W = window.glWhInternals;
-    const p = { id: 'x', pallet_tag: 'GL-P-000102', conri_pallet_id: '9701', cases: 100, notes: 'Top layer short',
-      sku: { upc_sku: '012345678905', description: 'Soon Lot Soda', units_per_case: 12 }, lot: null };
-    return W.scheduleEmailText({ transfer_number: 'GL-TR-X', type: 'pull_back', scheduled_at: null, client: { name: 'Camo Energy' } }, [p]).body;
-  });
-  check('a pull-back email asks Paul for the CONRI pallet number', /Please pull these pallets \(CONRI pallet #\):\n  - CONRI #9701 \(our GL-P-000102\): 012345678905 Soon Lot Soda, 100 cases/.test(pullMail) &&
-    /  - CONRI #9701 \/ GL-P-000102: Top layer short/.test(pullMail), pullMail);
-
-  if (JSPDF) {
-    const cpdf = await page.evaluate(() => {
-      const t = { transfer_number: 'GL-TR-C', type: 'pull_back', transfer_date: '2026-10-18', client: null };
-      const p = { pallet_tag: 'GL-P-000027', conri_pallet_id: '9608', cases: 1, notes: 'Top tray cracked',
-        sku: { upc_sku: 'TRAY12-1800', description: 'Tray', inventory_type: 'packaging' }, lot: null };
-      const doc = window.glWhBuildPaperworkPdf(window.jspdf.jsPDF, t, [p]);
-      return doc.output();
-    });
-    check('packing list row and pallet label carry the CONRI #', (cpdf.match(/CONRI #9608/g) || []).length >= 2 && /Note: Top tray cracked/.test(cpdf), (cpdf.match(/CONRI #9608/g) || []).length);
-  }
+  check('split calls wh_split_pallet once and nothing else', spw.length === 1 &&
+    spw[0].table === 'rpc:wh_split_pallet' && spw[0].payload.p_pallet === 'q-5' && spw[0].payload.p_cases === 1, JSON.stringify(spw));
 
   // ── Billing ───────────────────────────────────────────────────────
   const bill = await page.evaluate(() => {
@@ -792,8 +703,8 @@ const server = http.createServer((req, res) => {
     bill.oct === 'Camo:2s/1p=75 Evil:1s/0p=25 Good:1s/0p=0(own)', bill.oct);
   check('November: the pulled pallet is gone; the rest carry on', bill.nov === 'Camo:1s/0p=30 Evil:1s/0p=25 Good:1s/0p=0(own)', bill.nov);
   check('a month before anything arrived bills nothing', bill.aug === '', bill.aug);
-  check('invoice lines: storage and pulls at the rate, naming CONRI numbers',
-    bill.lines.length === 2 && bill.lines[0].qty === 2 && bill.lines[0].unitPrice === 30 && /October 2026: 2 pallets \(GL-P-000101, CONRI #9701\)/.test(bill.lines[0].desc) &&
+  check('invoice lines: storage and pulls at the rate, naming our pallet codes',
+    bill.lines.length === 2 && bill.lines[0].qty === 2 && bill.lines[0].unitPrice === 30 && /October 2026: 2 pallets \(GL-P-000101, GL-P-000102\)/.test(bill.lines[0].desc) &&
     bill.lines[1].qty === 1 && bill.lines[1].unitPrice === 15 && /Pallet pulls, October 2026: 1 pallet/.test(bill.lines[1].desc), JSON.stringify(bill.lines));
 
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; window.__inv = null;
@@ -821,10 +732,24 @@ const server = http.createServer((req, res) => {
   const bw = await page.evaluate(() => window.__writes.find((w) => w.table === 'wh_billing_statements'));
   check('✓ Mark billed records the month, counts, rates, amount and invoice #', bw.op === 'insert' && bw.payload.client_id === 'c-camo' && bw.payload.period === '2026-10-01' &&
     bw.payload.storage_pallets === 2 && bw.payload.pulls === 1 && bw.payload.amount === 75 && bw.payload.storage_rate === 30 && bw.payload.invoice_ref === 'INV-1042' &&
-    bw.payload.detail.stored.join(',') === 'GL-P-000101,CONRI #9701 / GL-P-000102', JSON.stringify(bw));
+    bw.payload.detail.stored.join(',') === 'GL-P-000101,GL-P-000102', JSON.stringify(bw));
   const tabsWh = await page.evaluate(() => { window.currentUser.role = 'warehouse'; window.glRenderWarehouse();
     const has = !!document.querySelector('[data-wh="tab"][data-arg="billing"]'); window.currentUser.role = 'admin'; return has; });
   check('the warehouse role is not offered the Billing tab', !tabsWh);
+
+  // Every tab, plus the help and the invoice text, stays free of the old name.
+  const seen = [];
+  for (const t of ['dashboard', 'transfers', 'skus', 'outbound', 'bol', 'billing']) {
+    await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.glRenderWarehouse(); });
+    await page.click('[data-wh="tab"][data-arg="' + t + '"]');
+    await page.waitForFunction(() => !/^Loading/.test(document.getElementById('wh-body').innerText), null, { timeout: 5000 });
+    if (await page.evaluate(() => /conri|\bpaul\b/i.test(document.getElementById('cpg-warehouse').innerText))) seen.push(t);
+  }
+  check('no tab names the old warehouse', seen.length === 0, seen.join());
+  const clean = (f) => !OLD.test(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  check('the help guide and page shell do not name it', clean('src/shared/help.js') && clean('index.html'));
+  const emailSrc = fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/wh-billing.mjs'), 'utf8').replace(/'conri'|received_at_conri/g, '');
+  check('client invoices and emails do not name it', !OLD.test(emailSrc));
 
   check('no page errors', errors.length === 0, JSON.stringify(errors));
   await browser.close(); server.close();

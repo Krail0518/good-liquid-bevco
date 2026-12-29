@@ -67,7 +67,7 @@ async function loadBills(db: any, ym: string) {
   const pallets: Record<string, Row> = {};
   for (let i = 0; i < ids.length; i += 150) {
     const r = await db.from('wh_pallets')
-      .select('id,pallet_tag,conri_pallet_id,received_at_conri,sku:wh_skus(client_id,upc_sku,description,client:clients(name))')
+      .select('id,pallet_tag,received_at_conri,sku:wh_skus(client_id,upc_sku,description,client:clients(name))')
       .in('id', ids.slice(i, i + 150));
     if (r.error) throw new Error(r.error.message);
     (r.data || []).forEach((p: Row) => { pallets[p.id] = p; });
@@ -125,7 +125,7 @@ async function createInvoice(db: any, row: Row): Promise<Row> {
   throw new Error('could not get a free invoice number after 5 tries');
 }
 
-const tag = (x: Row) => (x.conri_pallet_id ? `CONRI #${x.conri_pallet_id} (${x.pallet_tag})` : x.pallet_tag);
+const tag = (x: Row) => x.pallet_tag;
 const usd = (n: number) => '$' + (Number(n) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 Deno.serve(async (req) => {
@@ -196,7 +196,7 @@ Deno.serve(async (req) => {
         client_id: o.client_id, client_name: client.name, service: lines.map((l: Row) => l.desc).join(', '),
         amount: o.total, status: 'pending', invoice_date: today, due_date: dueDate(terms, today),
         payment_terms: terms, line_items: lines, share_token: randToken(),
-        notes: `Warehouse storage at CONRI, ${monthLabel(ym)}. Invoiced automatically on the 1st.`,
+        notes: `Warehouse storage, ${monthLabel(ym)}. Invoiced automatically on the 1st.`,
       };
 
       if (dryRun) { r.outcome = 'would invoice'; r.to = client.email; r.lines = lines; continue; }
@@ -250,7 +250,7 @@ Deno.serve(async (req) => {
       return `⚠️ ${r.client} ${usd(r.total)}: ${r.outcome}${r.invoice ? ' ' + r.invoice : ''}: ${r.error || ''}`;
     });
     const text = `🏬 Warehouse storage invoices, ${monthLabel(ym)}\n` +
-      (results.length ? `${sent.length} of ${results.length} sent, ${usd(sent.reduce((a, r) => a + r.total, 0))}\n\n` + lines.join('\n') : 'Nothing to bill: no client pallets at CONRI that month.');
+      (results.length ? `${sent.length} of ${results.length} sent, ${usd(sent.reduce((a, r) => a + r.total, 0))}\n\n` + lines.join('\n') : 'Nothing to bill: no client pallets in storage that month.');
     await sendTelegram('wh-monthly-billing', text);
   }
 
