@@ -103,6 +103,7 @@ console.log('\nproration (every client, automatic from December 2026)\n');
   check('January is a full month again', billMonth(M, P, '2027-01', r0)[0].total === 1050);
   const out = billMonth(M.slice(0, 1).concat(mv(99, 'c0', 'conri', 'shipped', '2026-12-10T15:00:00Z')), P, '2026-12', r0)[0];
   check('a pallet that leaves is charged only for the days it was there', out.stored[0].days === 4 && out.total === 3.87, JSON.stringify(out));
+  check('and its line says when it left', /arrived 12\/07\/2026, left 12\/10\/2026, prorated 4 of 31 days/.test(billLines(out, '2026-12')[0].desc), billLines(out, '2026-12')[0].desc);
 }
 
 console.log('\nemail escaping\n');
