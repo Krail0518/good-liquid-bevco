@@ -78,8 +78,8 @@ console.log('\nproration (wh_billing_prorations)\n');
 {
   // Cure, December 2026: 24 pallets in 12/07, 1 on 12/08, 1 on 12/15, 9 on 12/23.
   const C = 'cure', P = {}, M = [];
-  [[7, 24], [8, 1], [15, 1], [23, 9]].forEach(([d, n]) => { for (let i = 0; i < n; i++) {
-    const id = 'c' + M.length; P[id] = { pallet_tag: 'GL-P-' + String(45 + M.length).padStart(6, '0'), sku: sku(C, 'Cure') };
+  [[7, 24, 'Empty Cans'], [8, 1, 'Can Lids'], [15, 1, 'Can Lids'], [23, 9, 'Case Trays']].forEach(([d, n, what]) => { for (let i = 0; i < n; i++) {
+    const id = 'c' + M.length; P[id] = { pallet_tag: 'GL-P-' + String(45 + M.length).padStart(6, '0'), sku: { ...sku(C, 'Cure'), description: what } };
     M.push(mv(M.length + 1, id, 'good_liquid', 'conri', '2026-12-' + String(d).padStart(2, '0') + 'T13:00:00Z')); } });
   const r0 = () => ({ storage: 30, pull: 0 }), yes = (c) => c === C;
   const o = billMonth(M, P, '2026-12', r0, yes)[0], L = billLines(o, '2026-12');
@@ -87,6 +87,11 @@ console.log('\nproration (wh_billing_prorations)\n');
   check('prorated total is $698.63 and equals the lines', o.total === 698.63 && Math.round(L.reduce((a, l) => a + l.qty * l.unitPrice, 0) * 100) === 69863 &&
     Math.round(L.reduce((a, l) => a + l.total, 0) * 100) === 69863, String(o.total));
   check('prorated lines keep the wording the duplicate check looks for', L.every((l) => /^Warehouse storage, December 2026: /.test(l.desc)) && /prorated 25 of 31 days/.test(L[0].desc));
+  check('each line names the product and the arrival date', L.map((l) => l.desc.replace(/^.*2026: | \(.*$/g, '')).join(' | ') ===
+    '24 pallets of Empty Cans, arrived 12/07/2026, prorated 25 of 31 days | 1 pallet of Can Lids, arrived 12/08/2026, prorated 24 of 31 days | ' +
+    '1 pallet of Can Lids, arrived 12/15/2026, prorated 17 of 31 days | 9 pallets of Case Trays, arrived 12/23/2026, prorated 9 of 31 days', JSON.stringify(L.map((l) => l.desc)));
+  const two = billMonth(M, { ...P, c0: { ...P.c0, sku: { ...P.c0.sku, description: 'Berry Cans' } } }, '2026-12', r0, yes)[0], L2 = billLines(two, '2026-12');
+  check('two products on one date get their own lines, same total', L2.length === 5 && Math.round(L2.reduce((a, l) => a + l.total, 0) * 100) === 69863, JSON.stringify(L2));
   check('without the flag the month is billed in full', billMonth(M, P, '2026-12', r0)[0].total === 1050);
   check('January is a full month again', billMonth(M, P, '2027-01', r0, () => false)[0].total === 1050);
   const out = billMonth(M.slice(0, 1).concat(mv(99, 'c0', 'conri', 'shipped', '2026-12-10T15:00:00Z')), P, '2026-12', r0, yes)[0];

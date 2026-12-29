@@ -132,12 +132,13 @@ export function billLines(o, ym) {
     return r.length > 12 ? r.slice(0, 12).join(', ') + ' and ' + (r.length - 12) + ' more' : r.join(', ');
   };
   if (o.stored.length && o.prorated) {
-    const byDays = {};
-    o.stored.forEach((x) => { (byDays[x.days] = byDays[x.days] || []).push(x); });
-    Object.keys(byDays).map(Number).sort((a, c) => c - a).forEach((d) => {
-      const g = byDays[d];
-      items.push({ desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + ', prorated ' + d + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
-        qty: g.length, unitPrice: g[0].charge, unit: 'pallet', total: round2(g.length * g[0].charge) });
+    // One line per arrival date and product, earliest first.
+    const groups = {};
+    o.stored.forEach((x) => { const k = x.in + '|' + x.description + '|' + x.days; (groups[k] = groups[k] || []).push(x); });
+    Object.keys(groups).sort().forEach((k) => {
+      const g = groups[k], x = g[0], arrived = x.in.slice(5, 7) + '/' + x.in.slice(8, 10) + '/' + x.in.slice(0, 4);
+      items.push({ desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + arrived + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+        qty: g.length, unitPrice: x.charge, unit: 'pallet', total: round2(g.length * x.charge) });
     });
   } else if (o.stored.length) items.push({ desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
     qty: o.stored.length, unitPrice: num(o.rate.storage), unit: 'pallet-month', total: o.storageAmt });

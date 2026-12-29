@@ -2251,13 +2251,13 @@
       return r.length > 12 ? r.slice(0, 12).join(', ') + ' and ' + (r.length - 12) + ' more' : r.join(', ');
     };
     if(o.stored.length && o.prorated){
-      // One line per number of days, longest first.
-      var byDays = {};
-      o.stored.forEach(function(x){ (byDays[x.days] = byDays[x.days] || []).push(x); });
-      Object.keys(byDays).map(Number).sort(function(a, c){ return c - a; }).forEach(function(d){
-        var g = byDays[d];
-        items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + ', prorated ' + d + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
-          qty: g.length, unitPrice: g[0].charge, unit: 'pallet' });
+      // One line per arrival date and product, earliest first.
+      var groups = {};
+      o.stored.forEach(function(x){ var k = x.in + '|' + x.description + '|' + x.days; (groups[k] = groups[k] || []).push(x); });
+      Object.keys(groups).sort().forEach(function(k){
+        var g = groups[k], x = g[0];
+        items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + fmtDate(x.in) + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+          qty: g.length, unitPrice: x.charge, unit: 'pallet' });
       });
     } else if(o.stored.length) items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
       qty: o.stored.length, unitPrice: num(o.rate.storage), unit: 'pallet-month' });
