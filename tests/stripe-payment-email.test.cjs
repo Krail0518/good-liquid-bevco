@@ -79,7 +79,14 @@ const DASHES = /[‒–—―]| - /; // owner's copy rule: no dash punctuation
   const at = new Date('2026-11-10T17:10:17Z');
   const p = R.buildPaymentEmail({ kind: 'processing', invoiceNumber: 'GL-1042', name: 'Jay',
     method: 'us_bank_account', reference: 'pi_3QxYz', appliedCents: 673082, chargedCents: 673082, at });
-  check('processing subject names the invoice', p.subject === 'Payment received: Invoice GL-1042 (processing)', p.subject);
+  check('processing subject names the invoice', p.subject === 'Bank payment submitted: Invoice GL-1042 (processing)', p.subject);
+  // GL-20261132: the client was told there was nothing else to do while Stripe
+  // was waiting for them to verify their bank account.
+  check('processing email says Stripe may need the bank account verified, and that it expires',
+    [p.text, p.html].every((x) => /verify your bank account/.test(x) && /expires after 10 days/.test(x)), p.text);
+  check('"nothing else you need to do" is only said to a client who already verified',
+    /If you already verified your bank account during checkout, there is nothing else you need to do/.test(p.text) &&
+    p.text.split('nothing else you need to do').length === 2 && !/We received your bank payment/.test(p.text), p.text);
   check('processing text has the Stripe reference, amount and method',
     /Stripe reference: pi_3QxYz/.test(p.text) && /\$6,730\.82/.test(p.text) && /Bank transfer \(ACH\)/.test(p.text), p.text);
   check('processing text tells the client not to pay again', /do not submit the payment again/.test(p.text));
