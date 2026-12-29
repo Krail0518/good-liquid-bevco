@@ -21,9 +21,8 @@ VOICES = [
     ('af_kore',    'American, steady'),
     ('bf_emma',    'British, polished'),
 ]
-LINE = ("When Paul receives our pallets, he gives each one his own number. "
-        "Open the transfer, click CONRI receipt, and upload his ticket. "
-        "Anything that doesn't match shows up in yellow, so you can fix it before you save.")
+LINE = ("When pallets go into storage, open the transfer and press Complete. "
+        "Each pallet has its own code, printed on its label.")
 WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
 
 k = Kokoro(sys.argv[1], sys.argv[2])

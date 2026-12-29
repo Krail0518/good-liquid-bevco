@@ -4,7 +4,7 @@
  *
  * WHY THIS EXISTS
  * The Billing tab (src/modules/warehouse/warehouse.js, section 7) works out a
- * client's month in the browser: pallets at CONRI any part of the month ×
+ * client's month in the browser: pallets in storage any part of the month ×
  * storage rate, plus pallets pulled out × pull fee, from the append-only
  * wh_movements log. Invoicing it was manual (🧾 Create invoice, then Send),
  * and on 2026-11-15 two invoices were created and never sent. The monthly job
@@ -55,7 +55,7 @@ export function previousMonth(now) {
 }
 
 // When a move really happened: the appointment, or the moment it was completed
-// if that came first. A pallet that appeared at CONRI with no transfer is a
+// if that came first. A pallet that appeared in storage with no transfer is a
 // split, and it has been there since the original arrived. (Port of moveTime.)
 export function moveTime(m, pallet) {
   const t = m.transfer;
@@ -99,7 +99,7 @@ export function billMonth(moves, pallets, ym, rateFor) {
       client_id: cid, name: cid ? ((s.client && s.client.name) || 'Client') : 'Good Liquid (own packaging)',
       billable: !!cid, rate: cid ? rateFor(cid) : { storage: 0, pull: 0 }, stored: [], pulls: [],
     };
-    const ref = { id: pid, pallet_tag: p.pallet_tag, conri_pallet_id: p.conri_pallet_id || null, sku: s.upc_sku || '', description: s.description || '' };
+    const ref = { id: pid, pallet_tag: p.pallet_tag, sku: s.upc_sku || '', description: s.description || '' };
     if (hit.length) o.stored.push(Object.assign({ in: hit[0].in, out: hit[hit.length - 1].out }, ref));
     monthPulls.forEach((x) => o.pulls.push(Object.assign({ day: x.day, type: x.type, transfer: x.transfer }, ref)));
   });
@@ -118,7 +118,7 @@ export function billMonth(moves, pallets, ym, rateFor) {
 export function billLines(o, ym) {
   const label = monthLabel(ym), items = [];
   const refs = (list) => {
-    const r = list.map((x) => (x.conri_pallet_id ? 'CONRI #' + x.conri_pallet_id : x.pallet_tag));
+    const r = list.map((x) => x.pallet_tag);
     return r.length > 12 ? r.slice(0, 12).join(', ') + ' and ' + (r.length - 12) + ' more' : r.join(', ');
   };
   if (o.stored.length) items.push({ desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
@@ -160,7 +160,7 @@ export function emailSubject(inv) {
 
 export function emailText(inv, client, ym, portalUrl) {
   return 'Hi ' + (client.contact_name || client.name || 'there') + ',\n\n' +
-    'Please find Invoice ' + inv.invoice_number + ' below for ' + usd(inv.amount) + ', warehouse storage at CONRI for ' + monthLabel(ym) + '.\n\n' +
+    'Please find Invoice ' + inv.invoice_number + ' below for ' + usd(inv.amount) + ', warehouse storage for ' + monthLabel(ym) + '.\n\n' +
     'Payment is due ' + (inv.payment_terms || 'on receipt').replace(/^due\s+/i, '') + '.' +
     (portalUrl ? ' You can view and pay online here: ' + portalUrl + '\n\nWire instructions are also included at the bottom of the invoice.' : ' Wire instructions are included at the bottom of the invoice.') +
     '\n\nLet me know if you have any questions.\n\nThanks,\nGood Liquid Accounting\n(803) 493-5065 · Mike@GoodLiquid.com';
