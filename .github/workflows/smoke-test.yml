@@ -420,6 +420,14 @@ jobs:
           REPO_ROOT: ${{ github.workspace }}
         run: node tests/invoice-case-size.test.cjs
 
+      # A part-paid invoice shows total, payments received and balance due in
+      # every version a customer can see, and reminders ask for the balance.
+      - name: Run invoice partial-payment test
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+          REPO_ROOT: ${{ github.workspace }}
+        run: node tests/invoice-partial-payment.test.cjs
+
       # Bottling: each line is 12 or 6 bottles a case, and pallets are 792
       # bottles (66 cases of 12, 132 of 6) on invoices and quotes.
       - name: Run bottling case-size test

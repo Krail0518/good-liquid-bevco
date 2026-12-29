@@ -1612,14 +1612,14 @@
     var tone = toneFor(daysLate);
     if(typeof window.callAI !== 'function'){
       var subj = 'Invoice ' + inv.id + ' — ' + (daysLate <= 15 ? 'gentle reminder' : daysLate <= 45 ? 'past due notice' : 'collection notice');
-      var body = 'Hi ' + contactName + ',\n\nOur records show invoice ' + inv.id + ' for ' + fmt$(inv.amount) + ' is ' + daysLate + ' day' + (daysLate === 1 ? '' : 's') + ' past its due date.\n\n' +
+      var body = 'Hi ' + contactName + ',\n\nOur records show invoice ' + inv.id + ' for ' + fmt$(window.glInvoiceAskAmount(inv)) + ' is ' + daysLate + ' day' + (daysLate === 1 ? '' : 's') + ' past its due date.\n\n' +
         (daysLate <= 15 ? 'A quick check that this didn\'t slip through — let us know if you need a fresh copy or a different payment method.\n\nThanks,\nGood Liquid Accounting'
         : daysLate <= 45 ? 'Please remit payment within the next 5 business days. If there\'s an issue with the invoice itself, reply to this email and we\'ll get it sorted.\n\nBest,\nGood Liquid Accounting'
         : 'This account is now significantly past due. We need payment received within 7 business days to avoid further escalation. Please call (803) 493-5065 if you\'d like to discuss a payment plan.\n\nRegards,\nGood Liquid Accounting');
       return { subject: subj, body: body };
     }
     var sys = 'You write collection emails for Good Liquid Bev Co (Palmetto FL beverage co-packer). The sender is the company\'s accounting team — never a personal name. Voice matches the tone level. Keep it under 100 words. End with a clear next step. Sign "Good Liquid Accounting" (do NOT use any personal name).';
-    var user = 'Draft a ' + tone + ' collection email for invoice ' + inv.id + '. Owed: ' + fmt$(inv.amount) + '. Days past due: ' + daysLate + '. Contact: ' + contactName + ' (' + (client.name||'') + ').\n\nReturn EXACTLY this format:\nSubject: <subject line>\nBody:\n<email body>';
+    var user = 'Draft a ' + tone + ' collection email for invoice ' + inv.id + '. Owed: ' + fmt$(window.glInvoiceAskAmount(inv)) + '. Days past due: ' + daysLate + '. Contact: ' + contactName + ' (' + (client.name||'') + ').\n\nReturn EXACTLY this format:\nSubject: <subject line>\nBody:\n<email body>';
     var text = await window.callAI(sys, user);
     var m = text && text.match(/Subject:\s*(.+?)\nBody:\n([\s\S]+)/i);
     if(m) return { subject: m[1].trim(), body: m[2].trim() };
@@ -1636,7 +1636,7 @@
           var color = r.daysLate <= 15 ? '#f5c842' : r.daysLate <= 45 ? '#ff8579' : '#e74c3c';
           return '<div style="background:rgba(255,255,255,.03);border:1px solid ' + color + '44;border-radius:10px;padding:14px;margin-bottom:9px">' +
             '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-              '<div><div style="font-size:13px;color:var(--white);font-weight:600">' + esc(inv.id) + ' · ' + fmt$(inv.amount) + '</div>' +
+              '<div><div style="font-size:13px;color:var(--white);font-weight:600">' + esc(inv.id) + ' · ' + fmt$(window.glInvoiceAskAmount(inv)) + '</div>' +
               '<div style="font-size:11px;color:var(--muted);margin-top:2px">' + esc(inv.clientName || client.name || '—') + ' · ' + esc(client.email || inv.clientEmail || 'no email on file') + '</div></div>' +
               '<div style="color:' + color + ';font-weight:700;font-size:13px">' + r.daysLate + 'd late</div>' +
             '</div>' +

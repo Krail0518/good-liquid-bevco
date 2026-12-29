@@ -61,7 +61,7 @@ function openFollowUpModal(){
     `Draft a follow-up email for an unpaid invoice. 
     Client: ${inv.clientName}
     Invoice #: ${inv.id}
-    Amount: $${inv.amount.toLocaleString()}
+    Amount: $${window.glInvoiceAskAmount(inv).toLocaleString()}
     Invoice Date: ${inv.date}
     Days since invoice: ${daysDue}
     Tone: ${tone} (${daysDue>30?'firm but professional, mention possible late fees':daysDue>14?'politely firm':'friendly reminder'})
@@ -112,7 +112,7 @@ function openFollowUpModal(){
       document.getElementById('followup-content').style.display='block';
       document.getElementById('fu-refine-row').style.display='block';
     }).catch(()=>{
-      document.getElementById('fu-body').value=`Dear ${inv.clientName},\n\nThis is a friendly reminder that Invoice ${inv.id} for $${inv.amount.toLocaleString()} remains unpaid.\n\nPlease remit payment at your earliest convenience.\n\nBest regards,\nGood Liquid Accounting\nMike@GoodLiquid.com | (803) 493-5065`;
+      document.getElementById('fu-body').value=`Dear ${inv.clientName},\n\nThis is a friendly reminder that Invoice ${inv.id} for $${window.glInvoiceAskAmount(inv).toLocaleString()} remains unpaid.\n\nPlease remit payment at your earliest convenience.\n\nBest regards,\nGood Liquid Accounting\nMike@GoodLiquid.com | (803) 493-5065`;
       document.getElementById('followup-loading').style.display='none';
       document.getElementById('followup-content').style.display='block';
     });

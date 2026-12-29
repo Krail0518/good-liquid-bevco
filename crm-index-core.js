@@ -616,6 +616,36 @@ function glInvoiceBalance(inv){
 }
 window.glInvoiceBalance = glInvoiceBalance;
 
+/* What every version of an invoice prints at the bottom: the CRM screen, the
+   print view, the emailed body, the emailed PDF and the public link. They each
+   printed "Total Due: <full amount>", so a customer who had paid a deposit was
+   billed for it again. Rows are data, not HTML, because each version styles
+   its own. With nothing paid there is one row, "Total Due", as before. */
+function glInvoiceTotalRows(inv){
+  const total = Number(inv && inv.amount) || 0;
+  const paid  = inv ? Number(inv.paidAmount != null ? inv.paidAmount : inv.paid_amount) || 0 : 0;
+  // Marking an invoice paid updates the status on screen before the ledger
+  // total is reloaded, so a paid invoice counts as paid in full.
+  const received = (inv && inv.status === 'paid') ? Math.max(paid, total) : paid;
+  const usd = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if(!(received > 0)) return [{ label: 'Total Due', value: usd(total), final: true }];
+  return [
+    { label: 'Invoice Total', value: usd(total), final: false },
+    { label: 'Payments Received', value: '−' + usd(received), final: false },
+    { label: 'Balance Due', value: usd(Math.max(0, total - received)), final: true }
+  ];
+}
+window.glInvoiceTotalRows = glInvoiceTotalRows;
+
+/* The amount to name when asking a customer for money: what is left on a
+   part-paid invoice, otherwise the invoice amount. */
+function glInvoiceAskAmount(inv){
+  const total = Number(inv && inv.amount) || 0;
+  const left  = glInvoiceBalance(inv);
+  return left > 0 && left < total ? left : total;
+}
+window.glInvoiceAskAmount = glInvoiceAskAmount;
+
 /* Money for display, matching the invoice table's existing formatting. */
 function glFmtUsd(n){
   return window.fmtUsd
@@ -1095,7 +1125,7 @@ async function bulkSendInvoices(){
       <td style="padding:9px 8px;font-family:var(--ff-mono);font-size:12px;color:var(--teal);white-space:nowrap">${esc(r.inv.id)}</td>
       <td style="padding:9px 8px;font-size:12px;color:#fff;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.inv.clientName)}</td>
       <td style="padding:9px 8px;font-size:12px;color:${r.hasEmail ? 'var(--muted)' : '#ff8579'}">${r.hasEmail ? esc(r.email) + (r.extras.length ? ` <span style="color:#6b87ad;font-size:10px">+${r.extras.length} cc</span>` : '') : '⚠ No email on file'}</td>
-      <td style="padding:9px 8px;font-size:12px;font-weight:600;text-align:right;white-space:nowrap">${r.usd(r.inv.amount)}</td>
+      <td style="padding:9px 8px;font-size:12px;font-weight:600;text-align:right;white-space:nowrap">${r.usd(glInvoiceAskAmount(r.inv))}</td>
       <td style="padding:9px 8px;text-align:center" id="gl-bsr-status-${r.inv.id}">
         ${r.hasEmail ? '<span style="font-size:11px;color:var(--muted)">—</span>' : '<span style="font-size:11px;color:#6b87ad">skip</span>'}
       </td>
@@ -1196,11 +1226,11 @@ Good Liquid Accounting
       const personalSubject = subject
         .replace(/\{client\}/gi, r.c.contact || r.c.name || r.inv.clientName)
         .replace(/\{invoice\}/gi, r.inv.id)
-        .replace(/\{amount\}/gi, usd(r.inv.amount));
+        .replace(/\{amount\}/gi, usd(glInvoiceAskAmount(r.inv)));
       const personalMsg = msgTpl
         .replace(/\{client\}/gi, r.c.contact || r.c.name || r.inv.clientName)
         .replace(/\{invoice\}/gi, r.inv.id)
-        .replace(/\{amount\}/gi, usd(r.inv.amount));
+        .replace(/\{amount\}/gi, usd(glInvoiceAskAmount(r.inv)));
 
       let portalUrl = '';
       try {
@@ -1561,7 +1591,9 @@ function viewInvoice(id){
         })()}</tbody>
       </table>
       <div style="text-align:right;padding:10px 0">
-        <div style="font-family:var(--ff-disp);font-size:20px;letter-spacing:1px;color:var(--teal)">Total Due: $${(window.fmtUsd?window.fmtUsd(inv.amount):Number(inv.amount||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}))}</div>
+        ${glInvoiceTotalRows(inv).map(r => r.final
+          ? `<div style="font-family:var(--ff-disp);font-size:20px;letter-spacing:1px;color:var(--teal)">${r.label}: ${r.value}</div>`
+          : `<div style="font-size:13px;color:var(--white);margin-bottom:5px">${r.label}: ${r.value}</div>`).join('')}
       </div>
       ${inv.notes?`<div style="margin-top:12px;padding:11px;background:rgba(255,255,255,.04);border-radius:7px;font-size:11px;color:var(--muted)">${esc(inv.notes)}</div>`:''}
       <div style="margin-top:18px;padding:14px;background:rgba(0,229,192,.05);border:1px solid rgba(0,229,192,.18);border-radius:8px">
@@ -4219,6 +4251,11 @@ async function downloadInvoicePDF(invId) {
     ? `<tr><td colspan="3" style="text-align:right;color:#666">Discount (${inv.discount}%)</td><td style="text-align:right;color:#666">−${usd(inv.discountAmt)}</td></tr>`
     : '';
 
+  const totalRowsHtml = glInvoiceTotalRows(inv).map(function(r){
+    return '<tr' + (r.final ? ' class="total-row"' : '') + '><td colspan="3">' + r.label + '</td>' +
+      '<td style="text-align:right">' + r.value + '</td></tr>';
+  }).join('');
+
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${inv.id} — Good Liquid Bev Co</title>
   <link rel="stylesheet" href="${location.origin}/gl-print-invoice-pdf.css"></head><body>
   <div class="print-hint">In the print dialog, choose <b>Save as PDF</b> as the destination.</div>
@@ -4250,7 +4287,7 @@ async function downloadInvoicePDF(invId) {
       ${lineRowsHtml}
       ${discountRowHtml}
       ${inv.notes?`<tr><td colspan="4" style="font-size:12px;color:#666;font-style:italic">${esc(inv.notes)}</td></tr>`:''}
-      <tr class="total-row"><td colspan="3">Total Due</td><td style="text-align:right">${usd(inv.amount)}</td></tr>
+      ${totalRowsHtml}
     </tbody>
   </table>
   <div style="margin-top:24px;padding:14px 18px;background:#f4fbf9;border:1px solid #0F6E56;border-radius:8px">
@@ -4396,10 +4433,13 @@ function buildInvoiceEmailHtml(invId, opts){
         ${lineRows}
         ${discountRow}
         ${inv.notes ? `<tr><td colspan="4" style="padding:10px 14px;font-size:12px;color:#6b87ad;font-style:italic">${esc(inv.notes)}</td></tr>` : ''}
-        <tr style="background:#e6fbf6">
-          <td colspan="3" style="padding:16px 14px;font-weight:900;color:#0a1628;font-size:16px;letter-spacing:.3px">Total Due</td>
-          <td align="right" style="padding:16px 14px;text-align:right;font-weight:900;color:#00b89a;font-size:20px">${usd(inv.amount)}</td>
-        </tr>
+        ${glInvoiceTotalRows(inv).map(r => r.final ? `<tr style="background:#e6fbf6">
+          <td colspan="3" style="padding:16px 14px;font-weight:900;color:#0a1628;font-size:16px;letter-spacing:.3px">${r.label}</td>
+          <td align="right" style="padding:16px 14px;text-align:right;font-weight:900;color:#00b89a;font-size:20px">${r.value}</td>
+        </tr>` : `<tr>
+          <td colspan="3" style="padding:10px 14px;font-weight:700;color:#0a1628;border-bottom:1px solid #eee">${r.label}</td>
+          <td align="right" style="padding:10px 14px;text-align:right;font-weight:700;color:#0a1628;border-bottom:1px solid #eee">${r.value}</td>
+        </tr>`).join('')}
       </tbody>
     </table>
 
@@ -4443,8 +4483,12 @@ function openSendInvoiceModal(invId){
   ov.setAttribute('style','position:fixed;inset:0;z-index:1100;background:rgba(6,13,26,.85);backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:30px;overflow-y:auto');
 
   const usd = n => '$' + (Number(n)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-  const defaultSubject = `Invoice ${inv.id} from Good Liquid Bev Co — ${usd(inv.amount)}`;
-  const defaultMessage = `Hi ${c.contact || c.name || 'there'},\n\nPlease find Invoice ${inv.id} below for ${usd(inv.amount)}.\n\nPayment is due ${inv.paymentTerms || 'on receipt'}. Wire instructions are included at the bottom of the invoice.\n\nLet me know if you have any questions.\n\nThanks,\nGood Liquid Accounting\n(803) 493-5065 · Mike@GoodLiquid.com`;
+  const defaultSubject = `Invoice ${inv.id} from Good Liquid Bev Co — ${usd(glInvoiceAskAmount(inv))}`;
+  const partPaid = glInvoiceAskAmount(inv) < (Number(inv.amount) || 0);
+  const amountLine = partPaid
+    ? `Please find Invoice ${inv.id} below. The invoice total is ${usd(inv.amount)}. We have received ${usd(inv.amount - glInvoiceAskAmount(inv))}, and the balance due is ${usd(glInvoiceAskAmount(inv))}.`
+    : `Please find Invoice ${inv.id} below for ${usd(inv.amount)}.`;
+  const defaultMessage = `Hi ${c.contact || c.name || 'there'},\n\n${amountLine}\n\nPayment terms: ${inv.paymentTerms || 'Due on receipt'}. Wire instructions are included at the bottom of the invoice.\n\nLet me know if you have any questions.\n\nThanks,\nGood Liquid Accounting\n(803) 493-5065 · Mike@GoodLiquid.com`;
 
   ov.innerHTML = `
     <div style="background:#142238;border:1px solid rgba(26,111,255,.25);border-radius:14px;width:100%;max-width:720px;padding:24px 28px;color:#fff">
@@ -5857,7 +5901,7 @@ window.glInvPdf = function glInvPdf(){
 window.glInvAiDraft = function glInvAiDraft(){
   if(!currentInvId) return;
   var i = (window.invoices || []).find(function(x){ return x.id === currentInvId; });
-  if(i) aiDraftEmail(i.clientName, i.id, i.amount, i.status);
+  if(i) aiDraftEmail(i.clientName, i.id, glInvoiceAskAmount(i), i.status);
 };
 
 // The "Reload" link shown on a connection error. It was

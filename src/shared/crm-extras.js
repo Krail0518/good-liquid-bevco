@@ -1629,7 +1629,7 @@
       var sig = typeof window.glGetSignature === 'function' ? window.glGetSignature() : '';
       var body =
         'Hi ' + (inv.clientName || 'there') + ',\n\n' +
-        'This is a friendly reminder that invoice ' + inv.id + ' for $' + Number(inv.amount||0).toLocaleString() +
+        'This is a friendly reminder that invoice ' + inv.id + ' for $' + window.glInvoiceAskAmount(inv).toLocaleString() +
         (days ? ' is ' + days + ' overdue.' : ' is past due.') + '\n\n' +
         'Please let us know if you have any questions or if there is anything blocking payment.\n\n' +
         (payLink ? 'Pay securely: ' + payLink + '\n\n' : '') +

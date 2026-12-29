@@ -55,7 +55,7 @@ function setTone(tone, inv){
   }
   const c = clients.find(x=>x.id===inv.client)||{name:inv.clientName,contact:'',email:''};
   const firstName = (c.contact||c.name).split(' ')[0];
-  const amt = '$'+inv.amount.toLocaleString();
+  const amt = '$'+window.glInvoiceAskAmount(inv).toLocaleString();
   const invNum = inv.id;
   const date = inv.date;
 

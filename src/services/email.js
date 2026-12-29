@@ -50,7 +50,7 @@
     return {
       client_name: inv.clientName || c.name || '',
       invoice_number: inv.id,
-      amount: usd(inv.amount || 0),
+      amount: usd(window.glInvoiceAskAmount(inv)),
       date: inv.date || '',
       due_date: inv.dueDate || (inv.paymentTerms || 'on receipt'),
       days_late: daysLate,
@@ -459,7 +459,7 @@
     ov.id = 'gl-sched-modal';
     ov.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(6,13,26,.85);backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:30px;overflow-y:auto';
     var defaultSubject = 'Reminder: Invoice ' + invId + ' — Good Liquid Bev Co';
-    var defaultBody = 'Hi ' + (c.contact || c.name || 'there') + ',\n\nJust a quick reminder that Invoice ' + invId + ' for $' + (inv.amount||0).toLocaleString() + ' is due.\n\nThanks,\nGood Liquid Accounting\n(803) 493-5065 · Mike@GoodLiquid.com';
+    var defaultBody = 'Hi ' + (c.contact || c.name || 'there') + ',\n\nJust a quick reminder that Invoice ' + invId + ' for $' + window.glInvoiceAskAmount(inv).toLocaleString() + ' is due.\n\nThanks,\nGood Liquid Accounting\n(803) 493-5065 · Mike@GoodLiquid.com';
     // Default send_at = 7 days from now at 9am
     var dt = new Date(Date.now() + 7*86400000);
     dt.setHours(9,0,0,0);
