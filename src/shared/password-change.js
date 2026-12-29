@@ -245,7 +245,7 @@ async function generateInvoicePdfBlob(invId){
     lines.forEach(function(l){
       const desc = String(l.desc || '');
       const wrapped = pdf.splitTextToSize(desc, colW[0] - 16);
-      const rowH = Math.max(22, 12 + (wrapped.length - 1) * 11);
+      const rowH = 22 + (wrapped.length - 1) * 11.5; // 11.5 = jsPDF line height at 10pt
       pdf.text(wrapped, colX[0]+8, y+14);
       pdf.text(l.qty != null ? Number(l.qty).toLocaleString() : '', colX[1]+colW[1]/2, y+14, { align:'center' });
       const up = l.unitPrice != null ? usdRate(l.unitPrice) + (l.unit ? ' /'+l.unit : '') : '';
@@ -272,15 +272,29 @@ async function generateInvoicePdfBlob(invId){
       y += Math.max(22, 12 + (wn.length-1)*11);
       pdf.setFont('helvetica','normal');
     }
-    // Total Due row
+    // Totals: one "Total Due" row, or total / payments / balance once money
+    // has come in. Kept on one page with the wire box below them.
+    const totalRows = window.glInvoiceTotalRows(inv);
+    const leadRows = totalRows.filter(r => !r.final);
+    const dueRow = totalRows.find(r => r.final);
+    if(y + 8 + leadRows.length*22 + 44 + 86 > PH - 40){ pdf.addPage(); y = M; }
+    if(leadRows.length) y += 8;
+    leadRows.forEach(function(r){
+      pdf.setFont('helvetica','bold'); pdf.setFontSize(10);
+      pdf.setTextColor(NAVY_RGB[0], NAVY_RGB[1], NAVY_RGB[2]);
+      pdf.text(r.label, M+12, y+14);
+      // The built-in PDF fonts have no U+2212 minus sign; a hyphen prints.
+      pdf.text(r.value.replace('−', '-'), PW-M-8, y+14, { align:'right' });
+      y += 22;
+    });
     pdf.setFillColor(230, 251, 246);
     pdf.rect(M, y, CW, 30, 'F');
     pdf.setFont('helvetica','bold'); pdf.setFontSize(13);
     pdf.setTextColor(NAVY_RGB[0], NAVY_RGB[1], NAVY_RGB[2]);
-    pdf.text('Total Due', M+12, y+20);
+    pdf.text(dueRow.label, M+12, y+20);
     pdf.setFontSize(16);
     pdf.setTextColor(TEAL_RGB[0], TEAL_RGB[1], TEAL_RGB[2]);
-    pdf.text(usd(inv.amount), PW-M-8, y+20, { align:'right' });
+    pdf.text(dueRow.value, PW-M-8, y+20, { align:'right' });
     y += 44;
 
     // ── Wire transfer instructions ──

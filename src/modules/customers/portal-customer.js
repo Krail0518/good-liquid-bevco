@@ -1552,6 +1552,7 @@
         clientName:   client.name || '',
         svc:          inv.service || '',
         amount:       inv.amount || 0,
+        paidAmount:   Number(inv.paid_amount) || 0,
         date:         inv.invoice_date || '',
         status:       inv.status || 'pending',
         notes:        inv.notes || '',
@@ -1578,7 +1579,10 @@
       if(!Array.isArray(window.invoices)) window.invoices = [];
       if(!Array.isArray(window.clients))  window.clients  = [];
       // Push only if not already present so we don't bloat the array
-      if(!window.invoices.find(function(x){ return x.id === appInv.id; })) window.invoices.push(appInv);
+      // An earlier download may have cached it before a payment came in.
+      var cachedInv = window.invoices.find(function(x){ return x.id === appInv.id; });
+      if(cachedInv) Object.assign(cachedInv, { amount: appInv.amount, paidAmount: appInv.paidAmount, status: appInv.status });
+      else window.invoices.push(appInv);
       if(!window.clients.find(function(x){ return x.id === appClient.id; }))  window.clients.push(appClient);
 
       var blob = await window.generateInvoicePdfBlob(appInv.id);

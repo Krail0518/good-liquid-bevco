@@ -107,8 +107,8 @@ function openArAging(){
   function addClient(cid, cname, bucket, days, inv){
     if(!byClient[cid]) byClient[cid] = { id:cid, name:cname, current:0, b1_30:0, b31_60:0, b61_90:0, b90plus:0, total:0, worst:0, invoices:[] };
     const c = byClient[cid];
-    c[bucket] += Number(inv.amount)||0;
-    c.total   += Number(inv.amount)||0;
+    c[bucket] += window.glInvoiceBalance(inv);
+    c.total   += window.glInvoiceBalance(inv);
     if(days > c.worst) c.worst = days;
     c.invoices.push({ inv, days, bucket });
   }

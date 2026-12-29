@@ -1497,7 +1497,7 @@
   function openMethodPicker(opts){
     var inv = opts.invoice;
     var pct = isWaived(inv.id) ? 0 : DEFAULT_SURCHARGE_PCT;
-    var calc = computeSurcharge(inv.amount, DEFAULT_SURCHARGE_PCT);
+    var calc = computeSurcharge(window.glInvoiceAskAmount(inv), DEFAULT_SURCHARGE_PCT);
 
     var existing = document.getElementById('gl-stripe-picker');
     if(existing) existing.remove();
@@ -1513,7 +1513,7 @@
       '<div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:14px">' +
         '<div>' +
           '<div style="font-family:var(--ff-disp,sans-serif);font-size:14px;letter-spacing:2px;color:var(--teal,#00e5c0);font-weight:700">💳 PAYMENT METHOD</div>' +
-          '<div style="font-size:12px;color:#9aa7bd;margin-top:4px">Invoice ' + esc(inv.id) + ' · ' + fmt$(inv.amount) + '</div>' +
+          '<div style="font-size:12px;color:#9aa7bd;margin-top:4px">Invoice ' + esc(inv.id) + ' · ' + fmt$(calc.base) + '</div>' +
         '</div>' +
         '<button id="gl-pick-close" style="background:none;border:none;color:#9aa7bd;font-size:18px;cursor:pointer;padding:2px 6px;line-height:1">✕</button>' +
       '</div>' +
@@ -1626,7 +1626,7 @@
 
       // Build the two replacement buttons
       var pct = isWaived(inv.id) ? 0 : DEFAULT_SURCHARGE_PCT;
-      var calc = computeSurcharge(inv.amount, DEFAULT_SURCHARGE_PCT);
+      var calc = computeSurcharge(window.glInvoiceAskAmount(inv), DEFAULT_SURCHARGE_PCT);
 
       var wrap = document.createElement('div');
       wrap.setAttribute('style','display:flex;flex-direction:column;gap:5px;align-items:flex-end');

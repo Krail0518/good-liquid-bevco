@@ -31,7 +31,7 @@ function generatePayLink(invId){
 
   const payData = {
     inv: inv.id,
-    amount: inv.amount,
+    amount: window.glInvoiceAskAmount(inv),
     client: inv.clientName,
     due: inv.date
   };
@@ -54,7 +54,7 @@ function generatePayLink(invId){
         </div>
         <div style="text-align:center;padding:10px;background:rgba(255,255,255,.03);border-radius:8px">
           <div style="font-size:10px;color:var(--muted)">AMOUNT</div>
-          <div style="font-weight:700;color:var(--teal)">$${inv.amount.toLocaleString()}</div>
+          <div style="font-weight:700;color:var(--teal)">$${window.glInvoiceAskAmount(inv).toLocaleString()}</div>
         </div>
         <div style="text-align:center;padding:10px;background:rgba(255,255,255,.03);border-radius:8px">
           <div style="font-size:10px;color:var(--muted)">CLIENT</div>

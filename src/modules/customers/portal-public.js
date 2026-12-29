@@ -49,7 +49,7 @@
       // that works today. Found by checking every column the front-end selects
       // against the live catalog.
       r = await sb.from('invoices')
-        .select('id, invoice_number, line_items, amount, status, invoice_date, due_date, payment_terms, notes, client_name, client_id')
+        .select('id, invoice_number, line_items, amount, status, invoice_date, due_date, payment_terms, notes, client_name, client_id, paid_amount')
         .eq('share_token', token).maybeSingle();
     }
     if(r.error || !r.data){
@@ -112,7 +112,11 @@
             '</tr></thead>' +
             '<tbody>' + rowsHtml +
               (inv.notes ? '<tr><td colspan="4" style="padding:10px 14px;font-size:12px;color:#666;font-style:italic">' + escHtml(inv.notes) + '</td></tr>' : '') +
-              '<tr style="background:#f4fbf9"><td colspan="3" style="padding:14px;font-weight:900;color:#0F6E56;font-size:16px">Total Due</td><td style="padding:14px;text-align:right;font-weight:900;color:#0F6E56;font-size:18px">' + usd(inv.amount||0) + '</td></tr>' +
+              window.glInvoiceTotalRows(inv).map(function(r){
+                return r.final
+                  ? '<tr style="background:#f4fbf9"><td colspan="3" style="padding:14px;font-weight:900;color:#0F6E56;font-size:16px">' + r.label + '</td><td style="padding:14px;text-align:right;font-weight:900;color:#0F6E56;font-size:18px">' + r.value + '</td></tr>'
+                  : '<tr><td colspan="3" style="padding:11px 14px;font-weight:700;border-bottom:1px solid #eee">' + r.label + '</td><td style="padding:11px 14px;text-align:right;font-weight:700;border-bottom:1px solid #eee">' + r.value + '</td></tr>';
+              }).join('') +
             '</tbody>' +
           '</table>' +
           '<div style="margin:0 28px 28px;padding:14px 18px;background:#f4fbf9;border:1px solid #0F6E56;border-radius:8px">' +
