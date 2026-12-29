@@ -695,12 +695,16 @@ const server = http.createServer((req, res) => {
     const rate = (cid) => cid === 'c-evil' ? { storage: 25, pull: 10 } : { storage: 30, pull: 15 };
     const sum = (ym) => W.billMonth(window.__fixMoves, P, ym, rate).map((o) => o.name.slice(0, 4) + ':' + o.stored.length + 's/' + o.pulls.length + 'p=' + o.total + (o.billable ? '' : '(own)')).join(' ');
     const oct = W.billMonth(window.__fixMoves, P, '2026-10', rate);
-    return { sep: sum('2026-09'), oct: sum('2026-10'), nov: sum('2026-11'), aug: sum('2026-08'),
+    const pro = W.billMonth(window.__fixMoves, P, '2026-10', rate, (c) => c === 'c-camo');
+    const camo = pro.find((o) => o.client_id === 'c-camo');
+    return { pro: camo.stored.map((x) => x.days + '=' + x.charge).join(' ') + ' t' + camo.total + ' | ' + W.billLines(camo, '2026-10').map((l) => l.qty + 'x' + l.unitPrice).join(' ') + ' | ' + pro.find((o) => o.client_id === 'c-evil').total,
+             sep: sum('2026-09'), oct: sum('2026-10'), nov: sum('2026-11'), aug: sum('2026-08'),
              lines: W.billLines(oct[0], '2026-10') };
   });
   check('September: Camo 1 pallet ($30); Evil\'s split pallet counts from the original arrival ($25)', bill.sep === 'Camo:1s/0p=30 Evil:1s/0p=25', bill.sep);
   check('October: Camo 2 pallets (one pulled 10/03, one in 10/31) + 1 pull = $75; Good Liquid trays listed, not billed',
     bill.oct === 'Camo:2s/1p=75 Evil:1s/0p=25 Good:1s/0p=0(own)', bill.oct);
+  check('prorated month: by the day for that client only, page and job agree', bill.pro === '3=2.9 1=0.97 t18.87 | 1x2.9 1x0.97 1x15 | 25', bill.pro);
   check('November: the pulled pallet is gone; the rest carry on', bill.nov === 'Camo:1s/0p=30 Evil:1s/0p=25 Good:1s/0p=0(own)', bill.nov);
   check('a month before anything arrived bills nothing', bill.aug === '', bill.aug);
   check('invoice lines: storage and pulls at the rate, naming our pallet codes',

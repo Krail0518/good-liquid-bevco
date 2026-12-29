@@ -74,6 +74,25 @@ check('Dec 1, 9am ET bills November', previousMonth(new Date('2026-12-01T14:00:0
 check('Jan 1 bills December of the year before', previousMonth(new Date('2027-01-01T14:00:00Z')) === '2026-12');
 check('11pm ET on Nov 30 is still November in Florida', nyDay('2026-12-01T04:00:00Z') === '2026-11-30');
 
+console.log('\nproration (wh_billing_prorations)\n');
+{
+  // Cure, December 2026: 24 pallets in 12/07, 1 on 12/08, 1 on 12/15, 9 on 12/23.
+  const C = 'cure', P = {}, M = [];
+  [[7, 24], [8, 1], [15, 1], [23, 9]].forEach(([d, n]) => { for (let i = 0; i < n; i++) {
+    const id = 'c' + M.length; P[id] = { pallet_tag: 'GL-P-' + String(45 + M.length).padStart(6, '0'), sku: sku(C, 'Cure') };
+    M.push(mv(M.length + 1, id, 'good_liquid', 'conri', '2026-12-' + String(d).padStart(2, '0') + 'T13:00:00Z')); } });
+  const r0 = () => ({ storage: 30, pull: 0 }), yes = (c) => c === C;
+  const o = billMonth(M, P, '2026-12', r0, yes)[0], L = billLines(o, '2026-12');
+  check('days counted from arrival to month end, arrival day included', L.map((l) => l.qty + '@' + l.unitPrice).join(' ') === '24@24.19 1@23.23 1@16.45 9@8.71', JSON.stringify(L));
+  check('prorated total is $698.63 and equals the lines', o.total === 698.63 && Math.round(L.reduce((a, l) => a + l.qty * l.unitPrice, 0) * 100) === 69863 &&
+    Math.round(L.reduce((a, l) => a + l.total, 0) * 100) === 69863, String(o.total));
+  check('prorated lines keep the wording the duplicate check looks for', L.every((l) => /^Warehouse storage, December 2026: /.test(l.desc)) && /prorated 25 of 31 days/.test(L[0].desc));
+  check('without the flag the month is billed in full', billMonth(M, P, '2026-12', r0)[0].total === 1050);
+  check('January is a full month again', billMonth(M, P, '2027-01', r0, () => false)[0].total === 1050);
+  const out = billMonth(M.slice(0, 1).concat(mv(99, 'c0', 'conri', 'shipped', '2026-12-10T15:00:00Z')), P, '2026-12', r0, yes)[0];
+  check('a pallet that leaves is charged only for the days it was there', out.stored[0].days === 4 && out.total === 3.87, JSON.stringify(out));
+}
+
 console.log('\nemail escaping\n');
 const evil = { name: '<img src=x onerror=alert(1)>', legal_name: '', contact_name: '"><script>x</script>', email: 'a@b.c', street: '<b>1</b>' };
 const html = emailHtml({ invoice_number: 'GL-1', amount: 1, status: 'pending', invoice_date: '2026-12-01', due_date: '2026-12-01', payment_terms: 'Due on receipt',
@@ -87,6 +106,7 @@ check('real runs need admin; previews and dry runs need staff', /requireStaff\(r
 check('skips a month already marked billed', /wh_billing_statements'\)\.select\('invoice_ref,amount'\)/.test(fn));
 check('skips a client with a hand-made storage invoice for the month', /existingInvoice\(db, o\.client_id, ym\)/.test(fn));
 check('previews render even a month already billed (they write nothing)', /st.data && !previewTo/.test(fn) && /ex && !previewTo/.test(fn));
+check('a proration lookup error stops the run', /if \(pr\.error\) throw/.test(fn));
 check('refuses to bill a month that is not over', /is not over yet/.test(fn));
 check('checks every write returned a row (RLS-style silent failures)', /ins\.data\.length === 1/.test(fn) && /stmt\.data\.length/.test(fn));
 

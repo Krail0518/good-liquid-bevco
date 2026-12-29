@@ -80,7 +80,12 @@ async function loadBills(db: any, ym: string) {
     const v = { storage: Number(x.storage_per_pallet_month) || 0, pull: Number(x.pull_per_pallet) || 0 };
     if (x.client_id) per[x.client_id] = v; else def = v;
   });
-  return billMonth(moves, pallets, ym, (cid: string) => per[cid] || def);
+  // Clients billed by the day this month. An error stops the run: billing the
+  // full month instead would overcharge them.
+  const pr = await db.from('wh_billing_prorations').select('client_id').eq('period', ym + '-01');
+  if (pr.error) throw new Error(pr.error.message);
+  const prorated = new Set((pr.data || []).map((x: Row) => x.client_id));
+  return billMonth(moves, pallets, ym, (cid: string) => per[cid] || def, (cid: string) => prorated.has(cid));
 }
 
 async function gmailSend(payload: Row): Promise<{ ok: boolean; id?: string; error?: string }> {

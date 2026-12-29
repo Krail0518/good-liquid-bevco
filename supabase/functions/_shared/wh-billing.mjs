@@ -70,14 +70,16 @@ export function moveTime(m, pallet) {
 // Port of billMonth: movements + pallets (by id, with sku.client_id and
 // sku.client.name) + month + rateFor(client_id) in, one bill per owner out.
 // Good Liquid's own packaging (sku.client_id null) comes back billable:false.
-export function billMonth(moves, pallets, ym, rateFor) {
+// prorateFor(client_id) true = that client pays by the day this month
+// (wh_billing_prorations), each pallet's charge rounded to the cent.
+export function billMonth(moves, pallets, ym, rateFor, prorateFor) {
   const b = monthBounds(ym);
   if (!b) throw new Error('Bad month: ' + ym);
   const byPallet = {};
   (moves || []).slice().sort((x, y) => num(x.seq) - num(y.seq)).forEach((m) => {
     (byPallet[m.pallet_id] = byPallet[m.pallet_id] || []).push(m);
   });
-  const owners = {};
+  const owners = {}, dim = num(b.last.slice(8));
   Object.keys(byPallet).forEach((pid) => {
     const p = pallets[pid];
     if (!p) return;
@@ -97,17 +99,25 @@ export function billMonth(moves, pallets, ym, rateFor) {
     if (!hit.length && !monthPulls.length) return;
     const o = owners[key] = owners[key] || {
       client_id: cid, name: cid ? ((s.client && s.client.name) || 'Client') : 'Good Liquid (own packaging)',
-      billable: !!cid, rate: cid ? rateFor(cid) : { storage: 0, pull: 0 }, stored: [], pulls: [],
+      billable: !!cid, rate: cid ? rateFor(cid) : { storage: 0, pull: 0 },
+      prorated: !!(cid && prorateFor && prorateFor(cid)), daysInMonth: dim, stored: [], pulls: [],
     };
     const ref = { id: pid, pallet_tag: p.pallet_tag, sku: s.upc_sku || '', description: s.description || '' };
-    if (hit.length) o.stored.push(Object.assign({ in: hit[0].in, out: hit[hit.length - 1].out }, ref));
+    if (hit.length) {
+      let days = dim;
+      if (o.prorated) days = Math.min(dim, hit.reduce((n, x) => {
+        const from = x.in > b.first ? num(x.in.slice(8)) : 1, to = x.out && x.out <= b.last ? num(x.out.slice(8)) : dim;
+        return n + to - from + 1;
+      }, 0));
+      o.stored.push(Object.assign({ in: hit[0].in, out: hit[hit.length - 1].out, days, charge: round2(num(o.rate.storage) * days / dim) }, ref));
+    }
     monthPulls.forEach((x) => o.pulls.push(Object.assign({ day: x.day, type: x.type, transfer: x.transfer }, ref)));
   });
   return Object.keys(owners).map((k) => {
     const o = owners[k];
     o.stored.sort((x, y) => String(x.pallet_tag).localeCompare(String(y.pallet_tag)));
     o.pulls.sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : String(x.pallet_tag).localeCompare(String(y.pallet_tag))));
-    o.storageAmt = round2(o.stored.length * num(o.rate.storage));
+    o.storageAmt = round2(o.stored.reduce((a, x) => a + x.charge, 0));
     o.pullAmt = round2(o.pulls.length * num(o.rate.pull));
     o.total = round2(o.storageAmt + o.pullAmt);
     return o;
@@ -121,7 +131,15 @@ export function billLines(o, ym) {
     const r = list.map((x) => x.pallet_tag);
     return r.length > 12 ? r.slice(0, 12).join(', ') + ' and ' + (r.length - 12) + ' more' : r.join(', ');
   };
-  if (o.stored.length) items.push({ desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
+  if (o.stored.length && o.prorated) {
+    const byDays = {};
+    o.stored.forEach((x) => { (byDays[x.days] = byDays[x.days] || []).push(x); });
+    Object.keys(byDays).map(Number).sort((a, c) => c - a).forEach((d) => {
+      const g = byDays[d];
+      items.push({ desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + ', prorated ' + d + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+        qty: g.length, unitPrice: g[0].charge, unit: 'pallet', total: round2(g.length * g[0].charge) });
+    });
+  } else if (o.stored.length) items.push({ desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
     qty: o.stored.length, unitPrice: num(o.rate.storage), unit: 'pallet-month', total: o.storageAmt });
   if (o.pulls.length) items.push({ desc: 'Pallet pulls, ' + label + ': ' + o.pulls.length + ' pallet' + (o.pulls.length === 1 ? '' : 's') + ' (' + refs(o.pulls) + ')',
     qty: o.pulls.length, unitPrice: num(o.rate.pull), unit: 'pallet', total: o.pullAmt });
