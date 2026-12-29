@@ -284,6 +284,7 @@ GRANT    public.training_records | authenticated | DELETE,INSERT,REFERENCES,SELE
 GRANT    public.user_permissions | authenticated | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
 GRANT    public.vendors | anon | SELECT
 GRANT    public.vendors | authenticated | DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE
+GRANT    public.wh_billing_prorations | authenticated | SELECT
 GRANT    public.wh_billing_rates | authenticated | DELETE,INSERT,SELECT,UPDATE
 GRANT    public.wh_billing_statements | authenticated | DELETE,INSERT,SELECT,UPDATE
 GRANT    public.wh_lots | authenticated | INSERT,SELECT,UPDATE
@@ -936,6 +937,9 @@ POLICY   public.vendors | vendors staff insert | PERMISSIVE | {authenticated} | 
 POLICY   public.vendors | vendors staff select | PERMISSIVE | {authenticated} | SELECT | using=is_staff_user() | check=-
 POLICY   public.vendors | vendors staff update | PERMISSIVE | {authenticated} | UPDATE | using=is_staff_user() | check=is_staff_user()
 POLICY   public.vendors | vendors super delete | PERMISSIVE | {authenticated} | DELETE | using=is_super_user() | check=-
+POLICY   public.wh_billing_prorations | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
+POLICY   public.wh_billing_prorations | gl warehouse guard | RESTRICTIVE | {authenticated} | ALL | using=(NOT gl_is_warehouse()) | check=(NOT gl_is_warehouse())
+POLICY   public.wh_billing_prorations | wh_billing_prorations staff read | PERMISSIVE | {authenticated} | SELECT | using=is_gl_staff() | check=-
 POLICY   public.wh_billing_rates | gl tenant guard | RESTRICTIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
 POLICY   public.wh_billing_rates | gl warehouse guard | RESTRICTIVE | {authenticated} | ALL | using=(NOT gl_is_warehouse()) | check=(NOT gl_is_warehouse())
 POLICY   public.wh_billing_rates | wh_billing_rates staff all | PERMISSIVE | {authenticated} | ALL | using=is_gl_staff() | check=is_gl_staff()
@@ -1099,6 +1103,7 @@ RLS      public.trade_shows | enabled=t
 RLS      public.training_records | enabled=t
 RLS      public.user_permissions | enabled=t
 RLS      public.vendors | enabled=t
+RLS      public.wh_billing_prorations | enabled=t
 RLS      public.wh_billing_rates | enabled=t
 RLS      public.wh_billing_statements | enabled=t
 RLS      public.wh_lots | enabled=t

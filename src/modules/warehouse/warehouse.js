@@ -2053,14 +2053,18 @@
 
   // Pure: movements + pallets + month + rates in, one bill per owner out.
   // Exposed for tests. rateFor(client_id) -> { storage, pull }.
-  function billMonth(moves, pallets, ym, rateFor){
+  // prorateFor(client_id) -> true when that client pays by the day this month
+  // (wh_billing_prorations): days there, arrival and leaving day included, over
+  // the days in the month. Each pallet's charge is rounded to the cent so the
+  // invoice's quantity × price adds up.
+  function billMonth(moves, pallets, ym, rateFor, prorateFor){
     var b = monthBounds(ym);
     if(!b) throw new Error('Choose a month.');
     var byPallet = {};
     (moves || []).slice().sort(function(x, y){ return num(x.seq) - num(y.seq); }).forEach(function(m){
       (byPallet[m.pallet_id] = byPallet[m.pallet_id] || []).push(m);
     });
-    var owners = {};
+    var owners = {}, dim = num(b.last.slice(8));
     Object.keys(byPallet).forEach(function(pid){
       var p = pallets[pid];
       if(!p) return;
@@ -2078,16 +2082,25 @@
       var monthPulls = pulls.filter(function(x){ return x.day >= b.first && x.day <= b.last; });
       if(!hit.length && !monthPulls.length) return;
       var o = owners[key] = owners[key] || { client_id: cid, name: cid ? ((s.client && s.client.name) || clientName(cid) || 'Client') : GL_OWNER_NAME,
-        billable: !!cid, rate: cid ? rateFor(cid) : { storage: 0, pull: 0 }, stored: [], pulls: [] };
+        billable: !!cid, rate: cid ? rateFor(cid) : { storage: 0, pull: 0 },
+        prorated: !!(cid && prorateFor && prorateFor(cid)), daysInMonth: dim, stored: [], pulls: [] };
       var ref = { id: pid, pallet_tag: p.pallet_tag, sku: s.upc_sku || '', description: s.description || '' };
-      if(hit.length) o.stored.push(Object.assign({ in: hit[0].in, out: hit[hit.length - 1].out }, ref));
+      if(hit.length){
+        var days = dim;
+        if(o.prorated) days = Math.min(dim, hit.reduce(function(n, x){
+          var from = x.in > b.first ? num(x.in.slice(8)) : 1, to = x.out && x.out <= b.last ? num(x.out.slice(8)) : dim;
+          return n + to - from + 1;
+        }, 0));
+        o.stored.push(Object.assign({ in: hit[0].in, out: hit[hit.length - 1].out, days: days,
+          charge: Math.round(num(o.rate.storage) * days / dim * 100) / 100 }, ref));
+      }
       monthPulls.forEach(function(x){ o.pulls.push(Object.assign({ day: x.day, type: x.type, transfer: x.transfer }, ref)); });
     });
     return Object.keys(owners).map(function(k){
       var o = owners[k];
       o.stored.sort(function(x, y){ return String(x.pallet_tag).localeCompare(String(y.pallet_tag)); });
       o.pulls.sort(function(x, y){ return x.day < y.day ? -1 : x.day > y.day ? 1 : String(x.pallet_tag).localeCompare(String(y.pallet_tag)); });
-      o.storageAmt = Math.round(o.stored.length * num(o.rate.storage) * 100) / 100;
+      o.storageAmt = Math.round(o.stored.reduce(function(a, x){ return a + x.charge; }, 0) * 100) / 100;
       o.pullAmt = Math.round(o.pulls.length * num(o.rate.pull) * 100) / 100;
       o.total = Math.round((o.storageAmt + o.pullAmt) * 100) / 100;
       return o;
@@ -2134,7 +2147,11 @@
     if(st.error) throw st.error;
     var stmts = {};
     (st.data || []).forEach(function(x){ stmts[x.client_id] = x; });
-    return { bills: billMonth(moves, pallets, ym, rates.rateFor), rates: rates, stmts: stmts };
+    var pr = await sb().from('wh_billing_prorations').select('client_id').eq('period', ym + '-01');
+    if(pr.error) throw pr.error;
+    var prorated = {};
+    (pr.data || []).forEach(function(x){ prorated[x.client_id] = true; });
+    return { bills: billMonth(moves, pallets, ym, rates.rateFor, function(cid){ return !!prorated[cid]; }), rates: rates, stmts: stmts };
   }
 
   async function renderBilling(){
@@ -2159,7 +2176,7 @@
       return '<tr><td style="font-weight:700">' + esc(o.name) + '</td>' +
         // Show the multiplication: "2 × $15.00 = $30.00" was being read as a
         // $30 pull fee when it is two pulls at $15.
-        '<td style="text-align:right">' + fmtInt(o.stored.length) + '</td><td style="text-align:right">' + mathCell(o.stored.length, o.rate.storage, o.storageAmt) + '</td>' +
+        '<td style="text-align:right">' + fmtInt(o.stored.length) + '</td><td style="text-align:right">' + (o.prorated ? '<div style="font-size:10.5px;color:#9aa7bd">prorated by day</div>' + esc(money(o.storageAmt)) : mathCell(o.stored.length, o.rate.storage, o.storageAmt)) + '</td>' +
         '<td style="text-align:right">' + fmtInt(o.pulls.length) + '</td><td style="text-align:right">' + mathCell(o.pulls.length, o.rate.pull, o.pullAmt) + '</td>' +
         '<td style="text-align:right;font-weight:700;color:var(--teal)">' + esc(money(o.total)) + '</td>' +
         '<td style="font-size:11.5px">' + esc(money(o.rate.storage)) + ' per pallet per month<br>' + esc(money(o.rate.pull)) + ' per pull</td>' +
@@ -2206,14 +2223,15 @@
   function billDetailHtml(o){
     var stored = o.stored.map(function(x){
       return '<tr><td>' + esc(x.pallet_tag) + '</td><td>' + esc(x.sku) + ' · ' + esc(x.description) + '</td>' +
-        '<td>' + esc(fmtDate(x.in)) + '</td><td>' + esc(x.out ? fmtDate(x.out) : 'still there') + '</td></tr>';
+        '<td>' + esc(fmtDate(x.in)) + '</td><td>' + esc(x.out ? fmtDate(x.out) : 'still there') + '</td>' +
+        (o.prorated ? '<td>' + fmtInt(x.days) + ' of ' + fmtInt(o.daysInMonth) + '</td><td>' + esc(money(x.charge)) + '</td>' : '') + '</tr>';
     }).join('');
     var pulls = o.pulls.map(function(x){
       return '<tr><td>' + esc(x.pallet_tag) + '</td><td>' + esc(x.sku) + ' · ' + esc(x.description) + '</td>' +
         '<td>' + esc(fmtDate(x.day)) + '</td><td>' + esc((TYPES[x.type] || x.type || '') + (x.transfer ? ' · ' + x.transfer : '')) + '</td></tr>';
     }).join('');
     return '<div style="font-size:11px;color:#9aa7bd;margin:4px 0;letter-spacing:1px">STORED (' + o.stored.length + ')</div>' +
-      (stored ? '<table class="ctbl"><tr><th>Pallet</th><th>SKU</th><th>In</th><th>Out</th></tr>' + stored + '</table>' : '<div style="font-size:12px;color:#9aa7bd">None.</div>') +
+      (stored ? '<table class="ctbl"><tr><th>Pallet</th><th>SKU</th><th>In</th><th>Out</th>' + (o.prorated ? '<th>Days</th><th>Storage</th>' : '') + '</tr>' + stored + '</table>' : '<div style="font-size:12px;color:#9aa7bd">None.</div>') +
       '<div style="font-size:11px;color:#9aa7bd;margin:10px 0 4px;letter-spacing:1px">PULLED (' + o.pulls.length + ')</div>' +
       (pulls ? '<table class="ctbl"><tr><th>Pallet</th><th>SKU</th><th>Pulled</th><th>Move</th></tr>' + pulls + '</table>' : '<div style="font-size:12px;color:#9aa7bd">None.</div>');
   }
@@ -2232,7 +2250,16 @@
       var r = list.map(function(x){ return x.pallet_tag; });
       return r.length > 12 ? r.slice(0, 12).join(', ') + ' and ' + (r.length - 12) + ' more' : r.join(', ');
     };
-    if(o.stored.length) items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
+    if(o.stored.length && o.prorated){
+      // One line per number of days, longest first.
+      var byDays = {};
+      o.stored.forEach(function(x){ (byDays[x.days] = byDays[x.days] || []).push(x); });
+      Object.keys(byDays).map(Number).sort(function(a, c){ return c - a; }).forEach(function(d){
+        var g = byDays[d];
+        items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + ', prorated ' + d + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+          qty: g.length, unitPrice: g[0].charge, unit: 'pallet' });
+      });
+    } else if(o.stored.length) items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + o.stored.length + ' pallet' + (o.stored.length === 1 ? '' : 's') + ' (' + refs(o.stored) + ')',
       qty: o.stored.length, unitPrice: num(o.rate.storage), unit: 'pallet-month' });
     if(o.pulls.length) items.push({ kind: 'other', desc: 'Pallet pulls, ' + label + ': ' + o.pulls.length + ' pallet' + (o.pulls.length === 1 ? '' : 's') + ' (' + refs(o.pulls) + ')',
       qty: o.pulls.length, unitPrice: num(o.rate.pull), unit: 'pallet' });
@@ -2284,7 +2311,7 @@
     var d = state.billData; if(!d) return;
     var ym = state.billMonth, out = [['Month','Client','Kind','Pallet','SKU','Description','In / pulled','Out','Rate']];
     d.bills.forEach(function(o){
-      o.stored.forEach(function(x){ out.push([ym, o.name, 'storage', x.pallet_tag, x.sku, x.description, x.in, x.out || '', o.billable ? o.rate.storage : 0]); });
+      o.stored.forEach(function(x){ out.push([ym, o.name, 'storage', x.pallet_tag, x.sku, x.description, x.in, x.out || '', o.billable ? x.charge : 0]); });
       o.pulls.forEach(function(x){ out.push([ym, o.name, 'pull', x.pallet_tag, x.sku, x.description, x.day, '', o.billable ? o.rate.pull : 0]); });
     });
     download('warehouse_billing_' + ym + '.csv', out.map(function(r){ return r.map(csvCell).join(','); }).join('\r\n') + '\r\n', 'text/csv');
