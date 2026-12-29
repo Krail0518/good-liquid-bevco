@@ -23,8 +23,8 @@ See:
 ## Modules
 
 ### Warehouse Storage
-Sidebar: Operations → Warehouse Storage (admin and sales). Tracks every pallet in our
-own storage space behind the building (empty cans, finished goods, packaging), makes
+Sidebar: Operations → Warehouse Storage (admin and sales). Tracks every pallet at the
+3PL warehouse behind the building (empty cans, finished goods, packaging), makes
 the pallet codes and labels, picks outbound orders earliest best by first, and bills
 clients for storage. Workflow, tables and the rules the database
 enforces: `src/modules/warehouse/README.md`.

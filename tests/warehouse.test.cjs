@@ -236,7 +236,7 @@ const server = http.createServer((req, res) => {
     yellowRows: [...document.querySelectorAll('#wh-body tr')].filter((r) => /245,\s*200,\s*66/.test(r.getAttribute('style') || '')).map((r) => r.innerText),
     xss: window.__xss === 1 || !!document.querySelector('#cpg-warehouse img'),
   }));
-  check('dashboard totals pallets in storage', /PALLETS IN STORAGE\s*5/.test(dash.text), dash.text.slice(0, 200));
+  check('dashboard totals pallets at the 3PL warehouse', /PALLETS AT 3PL WAREHOUSE\s*5/.test(dash.text), dash.text.slice(0, 200));
   check('Good Liquid packaging is grouped under its own owner, not "unknown client"',
     /Good Liquid \(own packaging\)/.test(dash.text) && /TRAY12SLIM-1800/.test(dash.text) && /\(packaging\)/.test(dash.text) && !/unknown client/.test(dash.text), dash.text);
   check('empty cans past 2 days are flagged red', dash.redRows.some((r) => /GL-P-000103/.test(r) && /3 days/.test(r)), JSON.stringify(dash.redRows));
@@ -245,7 +245,7 @@ const server = http.createServer((req, res) => {
   check('script in a client name / SKU description does not run', !dash.xss);
   check('the escaped payload is shown as text', /<img src=x/.test(dash.text));
   check('dashboard lists every pallet with its note (empties table and pallet list)',
-    /Every pallet in storage/.test(dash.text) && (dash.text.match(/Back for Camo run/g) || []).length === 2, dash.text);
+    /Every pallet at the 3PL warehouse/.test(dash.text) && (dash.text.match(/Back for Camo run/g) || []).length === 2, dash.text);
   // No screen may name the old warehouse (the stored codes are hidden).
   const OLD = /conri|\bpaul\b|nolletti/i;
   check('dashboard does not name the old warehouse', !OLD.test(dash.text), (dash.text.match(OLD) || []).join());
@@ -257,7 +257,7 @@ const server = http.createServer((req, res) => {
   check('transfer list shows the seeded transfer with 7 pallets, 1,400 cases',
     /GL-TR-20260930-01/.test(listRow) && /\b7\b/.test(listRow) && /1,400/.test(listRow), listRow);
   const glRow = await page.evaluate(() => document.querySelector('[data-wh="openTransfer"][data-arg="t-2"]').innerText);
-  check('a packaging transfer lists Good Liquid as the owner', /Into storage: packaging \(trays, lids, cartons\)/.test(glRow) && /Good Liquid \(own packaging\)/.test(glRow), glRow);
+  check('a packaging transfer lists Good Liquid as the owner', /To 3PL warehouse: packaging \(trays, lids, cartons\)/.test(glRow) && /Good Liquid \(own packaging\)/.test(glRow), glRow);
   await page.click('[data-wh="openTransfer"][data-arg="t-1"]');
   await page.waitForSelector('[data-wh="printPaperwork"]', { timeout: 5000 });
   const detail = await page.evaluate(() => ({
@@ -284,7 +284,7 @@ const server = http.createServer((req, res) => {
     check('PDF is named for the transfer', pdf.name === 'GL-TR-20260930-01_paperwork.pdf', pdf.name);
     check('PDF has 8 pages: packing list + 7 labels', pages === 8, 'pages=' + pages);
     check('packing list header and number', has('TRANSFER PACKING LIST') && has('Transfer # GL-TR-20260930-01') && has('Transfer date: 09/30/2026'));
-    check('goes from the building to our storage behind it', has('Good Liquid Bev Co Storage') && has('Warehouse behind 2011 51st Ave E, Unit 100'));
+    check('goes from the building to the 3PL warehouse', has('3PL warehouse') && has('Behind 2011 51st Ave E, Unit 100'));
     check('paperwork does not name the old warehouse', !OLD.test(pdf.raw));
     check('table rows carry pallet, UPC, lot, best by, prod date', has('1 of 7') && has('7 of 7') && has('6001390576') && has('628290B') && has('03/28/2028') && has('09/28/2026'));
     check('totals: 7 pallets, 1,400 cases, 16,800 units, 2,000 lbs each, 14,000 total',
@@ -292,7 +292,7 @@ const server = http.createServer((req, res) => {
     check('storage note for finished goods', has('Storage: finished goods, FEFO by best by date'));
     check('receiving block and both signature lines', has('RECEIVING') && has('Released by') && has('Received by'));
     check('labels: product, pallet 1/7 .. 7/7, tag under barcode', has('CAMO ENERGY GLOW') && has('1/7') && has('7/7') && has('LOT 628290B     GL-P-000001'));
-    check('label footer names the route', has('GL-TR-20260930-01   |   09/30/2026   |   Production to storage'));
+    check('label footer names the route', has('GL-TR-20260930-01   |   09/30/2026   |   Production to 3PL warehouse'));
     check('the note prints under its packing-list row and on its label', has('Note: Shrink wrap torn, rewrapped') && has('NOTE') && /\(Shrink wrap torn, rewrapped\)/.test(pdf.raw));
     if (process.env.WH_PDF_OUT) fs.writeFileSync(process.env.WH_PDF_OUT, Buffer.from(pdf.raw, 'binary'));
   }
@@ -489,7 +489,7 @@ const server = http.createServer((req, res) => {
     xss: window.__xss === 1 || !!document.querySelector('#wh-body img'),
   }));
   check('packaging transfer detail names the move and the owner',
-    /Into storage: packaging \(trays, lids, cartons\) · Good Liquid \(own packaging\)/.test(pk.text), pk.text.slice(0, 300));
+    /To 3PL warehouse: packaging \(trays, lids, cartons\) · Good Liquid \(own packaging\)/.test(pk.text), pk.text.slice(0, 300));
   check('packaging is inbound: quick build is offered', pk.quick);
   check('a packaging move can be completed without any export step', pk.btn === 'on' && !OLD.test(pk.text), pk.btn);
   check('no UPC-length warning on a packaging item number', !/UPC has \d+ digits/.test(pk.text), pk.text.slice(0, 400));
@@ -502,7 +502,7 @@ const server = http.createServer((req, res) => {
     const phas = (x) => ppdf.raw.indexOf('(' + x) >= 0;
     check('packaging PDF: packing list + 1 label', (ppdf.raw.match(/\/Type \/Page\b/g) || []).length === 2 && ppdf.name === 'GL-TR-20261008-01_paperwork.pdf', ppdf.name);
     check('packaging PDF: owner, move, storage note, item and label banner',
-      phas('Good Liquid \\(own packaging\\)') && phas('Into storage: packaging \\(trays, lids, cartons\\)') && phas('Storage: packaging supplies') &&
+      phas('Good Liquid \\(own packaging\\)') && phas('To 3PL warehouse: packaging \\(trays, lids, cartons\\)') && phas('Storage: packaging supplies') &&
       phas('TRAY12SLIM-1800') && phas('PACKAGING SUPPLIES  |  PROPERTY OF GOOD LIQUID BEV CO') && phas('1/1'));
     if (process.env.WH_PKG_OUT) fs.writeFileSync(process.env.WH_PKG_OUT, Buffer.from(ppdf.raw, 'binary'));
   }
@@ -571,7 +571,7 @@ const server = http.createServer((req, res) => {
   await page.selectOption('#wnt-client', '__gl__');
   await page.click('#wnt-save');
   const refused = await page.evaluate(() => ({ msg: document.querySelector('.wh-ov-msg').innerText, writes: window.__writes.length }));
-  check('Good Liquid cannot be the owner of a finished-goods move', /only go into storage as packaging/.test(refused.msg) && refused.writes === 0, JSON.stringify(refused));
+  check('Good Liquid cannot be the owner of a finished-goods move', /only go to the 3PL warehouse as packaging/.test(refused.msg) && refused.writes === 0, JSON.stringify(refused));
 
   // New SKU: picking Good Liquid makes it packaging, and the insert has no client.
   await page.evaluate(() => { document.querySelectorAll('.wh-ov').forEach((o) => o.remove()); window.__writes = []; });
