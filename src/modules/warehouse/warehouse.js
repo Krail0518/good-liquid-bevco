@@ -2258,7 +2258,7 @@
       o.stored.forEach(function(x){ if(x.days === o.daysInMonth) return; var k = x.in + '|' + x.description + '|' + x.days; (groups[k] = groups[k] || []).push(x); });
       Object.keys(groups).sort().forEach(function(k){
         var g = groups[k], x = g[0];
-        items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + fmtDate(x.in) + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+        items.push({ kind: 'other', desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + fmtDate(x.in) + (x.out && x.out <= monthBounds(ym).last ? ', left ' + fmtDate(x.out) : '') + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
           qty: g.length, unitPrice: x.charge, unit: 'pallet' });
       });
     }

@@ -143,8 +143,8 @@ export function billLines(o, ym) {
     const groups = {};
     o.stored.forEach((x) => { if (x.days === o.daysInMonth) return; const k = x.in + '|' + x.description + '|' + x.days; (groups[k] = groups[k] || []).push(x); });
     Object.keys(groups).sort().forEach((k) => {
-      const g = groups[k], x = g[0], arrived = x.in.slice(5, 7) + '/' + x.in.slice(8, 10) + '/' + x.in.slice(0, 4);
-      items.push({ desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + arrived + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
+      const g = groups[k], x = g[0], us = (d) => d.slice(5, 7) + '/' + d.slice(8, 10) + '/' + d.slice(0, 4);
+      items.push({ desc: 'Warehouse storage, ' + label + ': ' + g.length + ' pallet' + (g.length === 1 ? '' : 's') + (x.description ? ' of ' + x.description : '') + ', arrived ' + us(x.in) + (x.out && x.out <= monthBounds(ym).last ? ', left ' + us(x.out) : '') + ', prorated ' + x.days + ' of ' + o.daysInMonth + ' days (' + refs(g) + ')',
         qty: g.length, unitPrice: x.charge, unit: 'pallet', total: round2(g.length * x.charge) });
     });
   }
