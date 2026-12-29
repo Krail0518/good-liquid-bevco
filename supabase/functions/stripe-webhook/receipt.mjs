@@ -11,7 +11,10 @@
 // Two emails now go to the client:
 //   * "processing"  ACH only. checkout.session.completed arrives with
 //                   payment_status 'unpaid' while the bank debit is in flight.
-//                   Tells the client we have it and it takes a few business days.
+//                   Also sent when the bank account still has to be verified by a
+//                   small test deposit: the event looks the same, so the email
+//                   must say Stripe may need them to act (GL-20261132, where a
+//                   client was told there was nothing else to do and waited).
 //   * "paid"        Any method, once the ledger has applied the payment
 //                   (card at completed, ACH at async_payment_succeeded).
 // Both carry the Stripe reference (the PaymentIntent id, pi_...), which is the
@@ -107,11 +110,14 @@ export function buildPaymentEmail(opts) {
 
   let subject, lead, after;
   if (o.kind === 'processing') {
-    subject = 'Payment received: Invoice ' + inv + ' (processing)';
-    lead = 'We received your bank payment of ' + applied + ' for Invoice ' + inv + '. ' +
-      'Bank payments take a few business days to clear. There is nothing else you need to do, ' +
-      'and please do not submit the payment again.';
-    after = 'You will get a second email from us once the payment has cleared.';
+    subject = 'Bank payment submitted: Invoice ' + inv + ' (processing)';
+    lead = 'Your bank payment of ' + applied + ' for Invoice ' + inv + ' was submitted. ' +
+      'Stripe may still need you to verify your bank account. If so, Stripe will email a link to the address you entered at checkout, ' +
+      'usually within 1 to 2 business days. Please check your spam folder too. ' +
+      'The payment cannot go through until you verify the account, and it expires after 10 days.';
+    after = 'If you already verified your bank account during checkout, there is nothing else you need to do. ' +
+      'Bank payments usually take about 4 business days to clear, and we will email you once yours has cleared. ' +
+      'Please do not submit the payment again.';
   } else {
     subject = 'Payment confirmation: Invoice ' + inv;
     lead = 'Your payment of ' + applied + ' for Invoice ' + inv + ' has gone through. Thank you.';
