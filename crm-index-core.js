@@ -1097,6 +1097,28 @@ async function bulkMarkPaid(){
   renderDash();
 }
 
+/* The first email starts the clock on an invoice: its due date moves to the
+   send day, so a client's first copy can never arrive already overdue. The
+   server decides (gl_invoice_prepare_first_send) and leaves resends alone.
+   Runs before the PDF and email are built, because both print the status.
+   A failure does not block the send; the invoice goes out as it stands. */
+async function glInvoicePrepareFirstSend(inv){
+  try {
+    const r = await window.supa.rpc('gl_invoice_prepare_first_send', { p_invoice_number: inv.id });
+    if(r.error || !r.data){ console.warn('[GL] first-send date not set for', inv.id, r.error); return false; }
+    if(r.data.due_date) inv.dueDate = r.data.due_date;
+    if(r.data.status) inv.status = r.data.status;
+    return true;
+  } catch(e){ console.warn('[GL] first-send date not set for', inv.id, e); return false; }
+}
+async function glInvoiceMarkSent(inv){
+  try {
+    const r = await window.supa.rpc('gl_invoice_mark_sent', { p_invoice_number: inv.id });
+    if(r.error || !r.data){ console.warn('[GL] sent date not recorded for', inv.id, r.error); return false; }
+    return true;
+  } catch(e){ console.warn('[GL] sent date not recorded for', inv.id, e); return false; }
+}
+
 async function bulkSendInvoices(){
   const selectedInvs = invoices.filter(i => window.invSelected.has(i.id));
   if(!selectedInvs.length) return;
@@ -1232,6 +1254,8 @@ Good Liquid Accounting
         .replace(/\{invoice\}/gi, r.inv.id)
         .replace(/\{amount\}/gi, usd(glInvoiceAskAmount(r.inv)));
 
+      await glInvoicePrepareFirstSend(r.inv);
+
       let portalUrl = '';
       try {
         if(typeof window.glGenerateInvoiceShareLink === 'function')
@@ -1255,6 +1279,7 @@ Good Liquid Accounting
 
       if(ok){
         sent++;
+        await glInvoiceMarkSent(r.inv);
         if(statusCell) statusCell.innerHTML = '<span style="font-size:11px;color:#00c4a7">✓ Sent</span>';
         if(row) row.style.opacity = '.6';
         if(typeof window.glAudit === 'function') window.glAudit('invoice_sent', r.inv.id, { to: toLine, bulk: true });
@@ -4536,6 +4561,7 @@ function openSendInvoiceModal(invId){
     // Email credentials live server-side in the mailgun-send Edge Function.
     btn.disabled = true; btn.textContent = 'Preparing PDF…';
     status.style.color = 'var(--muted)'; status.textContent = '';
+    await glInvoicePrepareFirstSend(inv);
     // Generate a public share token (if not already set) so the email can
     // include a "View & Pay Online" CTA. The token grants anon read on
     // the invoice row + drives the customer portal Pay-via-Stripe flow.
@@ -4563,6 +4589,7 @@ function openSendInvoiceModal(invId){
       const recipients = [toRaw, ccRaw, bccRaw].filter(Boolean).join(' · ');
       status.textContent = '✓ Sent. ' + recipients;
       if(typeof addNotification === 'function') addNotification('📧 Invoice sent', inv.id + ' → ' + toRaw + (ccRaw ? ' (+Cc)' : ''), 'email');
+      await glInvoiceMarkSent(inv);
       if(typeof window.glAudit === 'function') window.glAudit('invoice_sent', invId, { to: toRaw, cc: ccRaw, bcc: bccRaw });
       glNotifyDeal('invoice_sent', {invoice_number: inv.id, client: inv.clientName||'', amount: String(inv.amount||''), to: toRaw});
       setTimeout(() => ov.remove(), 1400);

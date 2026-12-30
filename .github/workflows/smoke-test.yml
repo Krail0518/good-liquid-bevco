@@ -127,6 +127,11 @@ jobs:
       - name: Run invoice mark-paid write tests
         run: node tests/invoice-paid-writes.test.cjs
 
+      # The first email starts an invoice's due date, before its PDF is built,
+      # and every invoice status change is logged.
+      - name: Run invoice first-send tests
+        run: node tests/invoice-first-send.test.cjs
+
       # A record the database refused to create must not appear in the UI as
       # though it exists. No browser needed.
       - name: Run checked-insert tests
