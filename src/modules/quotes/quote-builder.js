@@ -216,7 +216,7 @@
   // pallets they really do and 12-bottle cases undercounted.
   function defaultBottlingPkg(){
     return {
-      pasteurOn:false,  pasteurPerBtl:px('bottling_pasteurization_per_btl',0.20),
+      pasteurOn:false,  pasteurPerBtl:px('bottling_pasteurization_per_btl',0.35),
       otlOn:false,      otlPerBtl:px('bottling_otl_per_btl',0.20),
       labelsOn:false,   labelsPerBtl:px('bottling_labels_per_btl',0.06),
       caseOn:true,      casePerCase:px('bottling_case_6pack_per_case',0),

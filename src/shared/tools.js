@@ -819,9 +819,9 @@
     var nPill   = document.getElementById('qc-nitro-pill');   if(nPill) nPill.hidden = isBtl;
     if(isBtl && nitro) nitro.checked = false;
     // Flash pasteurization, matching the quote builder: 5¢ per can for every
-    // can size. 20¢ per bottle for bottling.
-    var pRate = isBtl ? 0.20 : 0.05;
-    var pX = document.getElementById('qc-pasteur-x');         if(pX) pX.textContent = isBtl ? '+20¢/bottle' : '+' + Math.round(pRate * 100) + '¢/can';
+    // can size. 35¢ per bottle for bottling.
+    var pRate = isBtl ? 0.35 : 0.05;
+    var pX = document.getElementById('qc-pasteur-x');         if(pX) pX.textContent = isBtl ? '+35¢/bottle' : '+' + Math.round(pRate * 100) + '¢/can';
     if(readoutEl) readoutEl.textContent = cases.toLocaleString();
     if(cansEl) cansEl.textContent = '· ' + (cases * unitsPerCase).toLocaleString() + ' ' + unitWord + 's';
 
@@ -837,7 +837,7 @@
     var tierRate = rateForCases(table, tierQty);
     var base = isBtl ? tierRate * units : tierRate * cases * caseScale;
     var caseRate = tierRate * caseScale;   // $ per case as shown (canning)
-    var pCost = pasteur && pasteur.checked ? units * pRate : 0;   // 20¢/bottle, 5¢/can
+    var pCost = pasteur && pasteur.checked ? units * pRate : 0;   // 35¢/bottle, 5¢/can
     var nCost = nitro && nitro.checked && !isBtl ? units * 0.03 : 0;            // 3¢/can
     var total = base + pCost + nCost;
 

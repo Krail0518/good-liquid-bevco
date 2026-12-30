@@ -236,7 +236,7 @@ function svcChange(){
     addons=`<div class="addon-card" data-gl-action="toggleAddon" data-gl-el-at="1" data-gl-arg1="past"><div class="addon-card-t">🔥 Flash Pasteurization</div><div class="addon-card-p">5¢ per can</div></div>
     <div class="addon-card" data-gl-action="toggleAddon" data-gl-el-at="1" data-gl-arg1="nitro"><div class="addon-card-t">💨 Nitrogen Dosing</div><div class="addon-card-p">3¢ per can</div></div>`;
   }else if(svc==='bottling'){
-    addons=`<div class="addon-card" data-gl-action="toggleAddon" data-gl-el-at="1" data-gl-arg1="pastbtl"><div class="addon-card-t">🔥 Flash Pasteurization</div><div class="addon-card-p">$0.20/btl</div></div>
+    addons=`<div class="addon-card" data-gl-action="toggleAddon" data-gl-el-at="1" data-gl-arg1="pastbtl"><div class="addon-card-t">🔥 Flash Pasteurization</div><div class="addon-card-p">$0.35/btl</div></div>
     <div class="addon-card" data-gl-action="toggleAddon" data-gl-el-at="1" data-gl-arg1="overlbl"><div class="addon-card-t">🏷️ Over-Top Labels</div><div class="addon-card-p">$0.20/btl</div></div>`;
   }
   document.getElementById('addon-grid').innerHTML=addons;
@@ -275,7 +275,7 @@ function calcTotal(){
     const tier=PRICING.bottling.tiers.filter(t=>btls>=t.bottles).pop()||PRICING.bottling.tiers[0];
     const mfg=Math.round(tier.perBtl*btls*100)/100;
     lines.push({d:`Bottle filling — ${cases} cases × ${perCase} = ${btls.toLocaleString()} btls @ $${tier.perBtl}/btl`,a:mfg});total=mfg;
-    if(selAddons.pastbtl){const c=Math.round(.20*btls*100)/100;lines.push({d:'Flash Pasteurization @ $0.20/btl',a:c});total+=c}
+    if(selAddons.pastbtl){const c=Math.round(.35*btls*100)/100;lines.push({d:'Flash Pasteurization @ $0.35/btl',a:c});total+=c}
     if(selAddons.overlbl){const c=Math.round(.20*btls*100)/100;lines.push({d:'Over-Top Labels @ $0.20/btl',a:c});total+=c}
     desc=`Bottle Filling — ${cases} cases 750ml`;
   }else if(svc==='rd'){
