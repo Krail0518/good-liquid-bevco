@@ -32,6 +32,12 @@ export const QUOTE_REQUEST_SUFFIX = ' — Quote Request';
 // third bigger on the wire. 15 MB of PDF is ~20 MB encoded: under the limit
 // with room for the message itself. The CRM upload enforces the same number.
 export const MAX_DECK_BYTES = 15 * 1024 * 1024;
+// The deck served from the website (price-deck.pdf in the repo root). A
+// sales_decks row whose storage_path is exactly this address attaches the live
+// file, so the emailed deck and the linked deck cannot drift apart. Only this
+// one address is ever fetched; any other path is read from the private bucket.
+export const HOSTED_DECK_URL = 'https://www.goodliquidbevco.com/price-deck.pdf';
+export const isHostedDeck = (path) => path === HOSTED_DECK_URL;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
