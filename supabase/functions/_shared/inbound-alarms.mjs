@@ -16,6 +16,7 @@
  *   portalRequestMessage / clientReplyMessage / clientRepliesSummary
  *   quoteRequestMessage         website quote request (with volume + message)
  *   agreementSignedMessage / agreementDeclinedMessage  e-signature outcomes
+ *   bankPaymentFailedMessage    an ACH payment failed or was never verified
  *   deliveryFailureWarning      the immediate "an alert reached nobody" text
  *   selectReplyAlerts           which freshly synced emails deserve an alert
  *   isRetryableStatus/withRetry the gmail-send retry policy
@@ -203,6 +204,40 @@ export function agreementDeclinedMessage(data) {
     clip(noLinks(d.reason), 1000) || '(none given)',
   ].join('\n');
   return { short, subject: `🛑 Declined: ${title}${party ? ' (' + party + ')' : ''}`, body };
+}
+
+// ── Failed bank (ACH) payment ────────────────────────────────────────────────
+// Fired by stripe-webhook on checkout.session.async_payment_failed: the bank
+// returned the debit, or the customer never verified the account. Nothing told
+// Mike before; the invoice just stayed open (GL-20261132). The event carries no
+// reason, so the text says where to find it. Goes to Mike only.
+export function bankPaymentFailedMessage(data) {
+  const d = data || {};
+  const inv = clip(noLinks(d.invoice_number), 60) || 'unknown invoice';
+  const client = clip(noLinks(d.client), 120) || 'Unknown customer';
+  const n = Number(d.amount);
+  const amt = n > 0 ? '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : 'amount not given';
+  const ref = clip(noLinks(d.reference), 100);
+  const reversed = d.reversed === 'yes';
+  const state = d.unmatched === 'yes'
+    ? 'The CRM could not match or update this invoice. Please check it by hand.'
+    : reversed ? 'The invoice had been credited with this payment. That credit has been reversed.'
+      : 'No money from this payment was recorded on the invoice.';
+  const short = `🛑 ACH PAYMENT FAILED: ${client}, ${inv}, ${amt}. ${state} The customer has not been emailed by the CRM.`;
+  const body = [
+    `A bank (ACH) payment through Stripe did not go through.`,
+    ``,
+    `Customer: ${client}`,
+    `Invoice:  ${inv}`,
+    `Amount:   ${amt}`,
+    ...(ref ? [`Stripe reference: ${ref}`] : []),
+    ``,
+    state,
+    ``,
+    `Common reasons: the customer did not verify their bank account within 10 days, or the bank returned the payment. Search the reference in Stripe to see which.`,
+    `The CRM has not emailed the customer. If the invoice is still owed, they will need to pay again.`,
+  ].join('\n');
+  return { short, subject: `🛑 ACH payment failed: ${client}, ${inv}, ${amt}`, body };
 }
 
 // ── Which synced emails deserve an alert ────────────────────────────────────

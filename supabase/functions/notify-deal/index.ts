@@ -10,6 +10,7 @@
 //                       'pending' and are covered by tour_requested)
 //   • Supabase DB trigger on contact_submissions INSERT ('new_quote')
 //   • agreement-sign   ('agreement_signed' / 'agreement_declined')
+//   • stripe-webhook   ('invoice_paid_stripe', 'bank_payment_failed')
 //   • quote-decks      ('deck_send_failed': the sales deck did not reach a lead)
 //   • index.html       (deal manually added in CRM)
 //   • Supabase DB trigger on deals INSERT
@@ -58,6 +59,7 @@ import { sendAlertEmail, logNotification, type EmailResult } from '../_shared/al
 import {
   portalRequestMessage, clientReplyMessage, clientRepliesSummary, deliveryFailureWarning,
   quoteRequestMessage, agreementSignedMessage, agreementDeclinedMessage,
+  bankPaymentFailedMessage,
 } from '../_shared/inbound-alarms.mjs';
 import { deckSendFailedMessage } from '../_shared/sales-deck.mjs';
 
@@ -84,6 +86,7 @@ const EMOJI_MAP: Record<string, string> = {
   agreement_signed:   '✍️',
   agreement_declined: '🛑',
   deck_send_failed:   '⚠️',
+  bank_payment_failed:'🛑',
 };
 
 // Events that alert by Telegram only while Telegram is working.
@@ -183,6 +186,13 @@ function buildMessage(event: string, data: Record<string, string>): { chatText: 
   // by quote-decks. Text lives in _shared/sales-deck.mjs (tested).
   if (event === 'deck_send_failed') {
     const m = deckSendFailedMessage(data);
+    return { chatText: m.short, subject: m.subject, body: m.body };
+  }
+
+  // A bank (ACH) payment failed or was never verified — fired by
+  // stripe-webhook. Text lives in _shared/inbound-alarms.mjs (tested).
+  if (event === 'bank_payment_failed') {
+    const m = bankPaymentFailedMessage(data);
     return { chatText: m.short, subject: m.subject, body: m.body };
   }
 
