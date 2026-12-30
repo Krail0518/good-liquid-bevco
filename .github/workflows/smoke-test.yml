@@ -96,6 +96,9 @@ jobs:
       - name: Run sales-deck unit tests
         run: node tests/sales-deck.test.mjs
 
+      - name: Price deck link in emails stays up
+        run: node tests/price-deck.test.mjs
+
       # Stored-XSS guard for the calendar day panel. cal_events titles and notes
       # originate in the PUBLIC tour-booking form, so this asserts they render as
       # inert text rather than markup. Fails against the pre-fix code.

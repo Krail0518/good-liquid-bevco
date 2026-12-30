@@ -1,6 +1,7 @@
 {
   "rewrites": [
-    { "source": "/launch", "destination": "/launch.html" }
+    { "source": "/launch", "destination": "/launch.html" },
+    { "source": "/price-deck", "destination": "/price-deck.pdf" }
   ],
   "redirects": [
     { "source": "/book", "destination": "/", "permanent": false },
@@ -42,6 +43,12 @@
           "key": "Cross-Origin-Resource-Policy",
           "value": "same-origin"
         }
+      ]
+    },
+    {
+      "source": "/price-deck(.pdf)?",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex" }
       ]
     }
   ]
