@@ -560,7 +560,7 @@
     bullets([
       'The <b>canning minimum is 300 cases per flavor</b> (7,200 cans). Standard tiers in the quote builder are 300, 501 and 1,000 cases, whether you open a quote from a deal or click <b>⚡ Load Standard Tiers</b>. The website price calculator will not go below the minimum.',
       'The quote builder does <b>not</b> stop you from quoting canning under 300 cases, so check the case count yourself.',
-      '<b>Flash pasteurization</b> is 3 cents per can for 12 oz and 5 cents per can for 16 oz. The quote picks the right rate from the can size. The website calculator still shows a flat 5 cents.',
+      '<b>Flash pasteurization</b> is 5 cents per can for every can size, in quotes, invoices and the website calculator. Bottles have their own rate.',
       'The <b>changeover fee</b> is $125 per product changeover.'
     ]) +
     '<h4 style="margin:20px 0 8px;font-size:13px;letter-spacing:1.5px;color:#00e5c0">🚀 FORMULA TO SHELF PACKAGES (NEW)</h4>' +

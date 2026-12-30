@@ -7,7 +7,7 @@
  *    (44 clients answered "200 to 499 cases") rendered blank, so saving the
  *    form erased it. It is now kept as its own "(earlier answer)" option.
  * 3-5. Static checks that the deal edit form keeps unlisted values, the
- *    website calculator prices pasteurization by can size, the quote builder
+ *    website calculator prices pasteurization at 5¢ per can, the quote builder
  *    warns below the canning minimum, and the client record shows the terms
  *    agreement. (Behaviour was checked in the real page when they shipped.)
  *
@@ -55,9 +55,10 @@ check('a listed answer is not duplicated', !/earlier answer/.test(host.innerHTML
 const dd = read('src/modules/pipeline/deal-detail.js');
 check('deal edit form keeps a value its dropdown does not list', /data-gl-kept/.test(dd) && /tagName === 'SELECT'/.test(dd));
 const tools = read('src/shared/tools.js');
-check('calculator pasteurization is 3¢ for 12 oz and 5¢ for 16 oz', /\/\^16\/\.test\(fmt\.value\) \? 0\.05 : 0\.03/.test(tools) && /units \* pRate/.test(tools));
-check('calculator no longer charges a flat 5¢ per can', !/isBtl \? 0\.20 : 0\.05\) : 0/.test(tools));
+check('calculator pasteurization is 5¢ per can for every can size', /var pRate = isBtl \? 0\.20 : 0\.05;/.test(tools) && /units \* pRate/.test(tools));
+check('website shows the 5¢ can rate', /id="qc-pasteur-x">\+5¢\/can/.test(read('index.html')) && !/3–10¢/.test(read('index.html')));
 const qb = read('src/modules/quotes/quote-builder.js');
+check('quote builder falls back to 5¢ per can for every size', /px\('pasteurization_per_can_16',0\.05\)/.test(qb) && /px\('pasteurization_per_can',0\.05\)/.test(qb));
 check('quote builder warns below the 300 case canning minimum', /CAN_MIN_CASES = 300/.test(qb) && /isBottling \|\| isCanning/.test(qb));
 const ob = read('src/modules/customers/onboarding.js');
 check('client record shows the terms agreement', /terms:data->terms_acceptance/.test(ob) && /Terms agreed/.test(ob) && /No terms agreement on file/.test(ob));

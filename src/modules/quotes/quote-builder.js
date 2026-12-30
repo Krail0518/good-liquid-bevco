@@ -125,10 +125,11 @@
     format = format || '12oz Sleek';
     return {
       nitrogenOn:true,   nitrogenPerCan:px('nitrogen_per_can',0.03),
-      // Flash pasteurization is priced by can volume: 16 oz has its own rate.
+      // Flash pasteurization is $0.05 per can for every size (Dec 30, 2026).
+      // 16 oz keeps its own key so the two sizes can be priced apart later.
       pasteurOn:false,   pasteurPerCan:(/16/.test(String(format))
                            ? px('pasteurization_per_can_16',0.05)
-                           : px('pasteurization_per_can',0.03)),
+                           : px('pasteurization_per_can',0.05)),
       // Case trays: 24-count is the default; check 12-count instead for that job.
       tray24On:true,     tray24PerCase:px('case_tray_24_per_case',0.50),
       tray12On:false,    tray12PerCase:px('case_tray_12_per_case',0.50),
@@ -669,7 +670,7 @@
       state.pkg.canBlankPerCan   = canRate('blank',   state.format);
       state.pkg.canShrinkPerCan  = canRate('shrink',  state.format);
       state.pkg.canPrintedPerCan = canRate('printed', state.format);
-      // Flash pasteurization is priced by can volume, so it follows the format too.
+      // Flash pasteurization has a key per can size, so it follows the format too.
       state.pkg.pasteurPerCan    = defaultCanningPkg(state.format).pasteurPerCan;
     }
     typeEl.addEventListener('change', function(){
