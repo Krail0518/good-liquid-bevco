@@ -55,7 +55,8 @@ check('a listed answer is not duplicated', !/earlier answer/.test(host.innerHTML
 const dd = read('src/modules/pipeline/deal-detail.js');
 check('deal edit form keeps a value its dropdown does not list', /data-gl-kept/.test(dd) && /tagName === 'SELECT'/.test(dd));
 const tools = read('src/shared/tools.js');
-check('calculator pasteurization is 5¢ per can for every can size', /var pRate = isBtl \? 0\.20 : 0\.05;/.test(tools) && /units \* pRate/.test(tools));
+check('calculator pasteurization is 5¢ per can and 35¢ per bottle', /var pRate = isBtl \? 0\.35 : 0\.05;/.test(tools) && /units \* pRate/.test(tools));
+check('bottle pasteurization is $0.35 on the website, in the referral calculator and in the quote builder', /5¢\/can · \$0\.35\/btl/.test(read('index.html')) && /Flash Pasteurization @ \$0\.35\/btl/.test(read('src/modules/pipeline/referrals.js')) && /px\('bottling_pasteurization_per_btl',0\.35\)/.test(read('src/modules/quotes/quote-builder.js')));
 check('website shows the 5¢ can rate', /id="qc-pasteur-x">\+5¢\/can/.test(read('index.html')) && !/3–10¢/.test(read('index.html')));
 const qb = read('src/modules/quotes/quote-builder.js');
 check('quote builder falls back to 5¢ per can for every size', /px\('pasteurization_per_can_16',0\.05\)/.test(qb) && /px\('pasteurization_per_can',0\.05\)/.test(qb));
