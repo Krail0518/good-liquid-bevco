@@ -25,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   quoteRequestMessage, agreementSignedMessage, agreementDeclinedMessage,
+  bankPaymentFailedMessage,
 } from '../supabase/functions/_shared/inbound-alarms.mjs';
 import {
   sameEmail, findExistingEmail, normSubject, isGmailId,
@@ -125,6 +126,19 @@ console.log('inbound alert gaps\n');
     !/sign\.html#t=/.test(agreementSignedMessage({ title: 'NDA ' + leak }).short));
 }
 
+// ── Failed bank payment ─────────────────────────────────────────────────────
+{
+  const f = bankPaymentFailedMessage({ invoice_number: 'GL-20261132', client: 'Drink iO2 LLC', amount: '1330', reference: 'pi_abc', reversed: 'no' });
+  ok('bank failed: chat has customer, invoice and amount', /ACH PAYMENT FAILED: Drink iO2 LLC, GL-20261132, \$1,330\.00\./.test(f.short), f.short);
+  ok('bank failed: email has customer, invoice, amount and reference',
+    ['Drink iO2 LLC', 'GL-20261132', '$1,330.00', 'pi_abc'].every((t) => f.body.includes(t)), f.body);
+  ok('bank failed: says no money was recorded', /No money from this payment was recorded/.test(f.short) && /No money from this payment was recorded/.test(f.body));
+  const rev = bankPaymentFailedMessage({ invoice_number: 'GL-1', client: 'X', amount: '5', reversed: 'yes' });
+  ok('bank failed: a reversed credit is not called unrecorded', /credit has been reversed/.test(rev.short) && !/No money from this payment/.test(rev.body));
+  ok('bank failed: an unmatched invoice says check by hand', /check it by hand/.test(bankPaymentFailedMessage({ unmatched: 'yes' }).short));
+  ok('bank failed: missing data still renders', !/undefined|NaN|null/.test(Object.values(bankPaymentFailedMessage({})).join(' ')));
+}
+
 // ── F: quote message ────────────────────────────────────────────────────────
 {
   const q = quoteRequestMessage({
@@ -148,6 +162,10 @@ console.log('inbound alert gaps\n');
   ok('notify-deal: agreement_signed / agreement_declined events',
     /event === 'agreement_signed'[\s\S]{0,80}agreementSignedMessage\(data\)/.test(nd) &&
     /event === 'agreement_declined'[\s\S]{0,80}agreementDeclinedMessage\(data\)/.test(nd));
+
+  ok('notify-deal: bank_payment_failed uses bankPaymentFailedMessage and goes to both channels',
+    /event === 'bank_payment_failed'[\s\S]{0,80}bankPaymentFailedMessage\(data\)/.test(nd) &&
+    !/TELEGRAM_ONLY_EVENTS = new Set\([^)]*bank_payment_failed/.test(nd));
 
   // Client and lead replies already arrive in Mike's inbox, so the "Reply
   // from" alert email was a duplicate. Telegram alone carries those two

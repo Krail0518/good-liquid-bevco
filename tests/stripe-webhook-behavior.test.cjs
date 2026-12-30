@@ -206,6 +206,12 @@ const ev = (id, type, object) => ({ id, type, data: { object } });
     !/rest\/v1\/invoice_payments/.test(src));
   check('index.ts reverses a failed bank debit through gl_reverse_stripe_session',
     /rpc\('gl_reverse_stripe_session'/.test(src));
+  const failedBlock = (src.match(/if \(d\.action === 'failed'\) \{[\s\S]*?\r?\n  \}\r?\n/) || [''])[0];
+  check('a failed bank debit alerts Mike after the reversal, except on a known redelivery',
+    failedBlock.indexOf("notifyDeal('stripe-webhook', 'bank_payment_failed'") > failedBlock.indexOf("rpc('gl_reverse_stripe_session'") &&
+    /if \(r\.verdict\.reason !== 'duplicate_event'\) \{[\s\S]*await notifyDeal\(/.test(failedBlock));
+  check('the failed bank debit path never emails the client',
+    failedBlock !== '' && !/sendClientPaymentEmail|gmail-send/.test(failedBlock));
   check('index.ts has no path that records a payment outside decision "settle"',
     (src.match(/gl_apply_payment_event/g) || []).length === 1 &&
     /if \(d\.action === 'settle'\) \{[\s\S]*rpc\('gl_apply_payment_event'/.test(src));

@@ -32,7 +32,7 @@
 
 import { corsHeaders } from '../_shared/cors.ts';
 import { notifyDeal } from '../_shared/notify.ts';
-import { decideCheckout, refundArgs, verdictOutcome } from './settlement.mjs';
+import { decideCheckout, refundArgs, verdictOutcome, sessionAmounts } from './settlement.mjs';
 import { buildPaymentEmail, paymentReference, greetingName, recipientEmail, emailMethod } from './receipt.mjs';
 
 const WEBHOOK_SECRET = Deno.env.get('STRIPE_WEBHOOK_SECRET') || '';
@@ -289,6 +289,22 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
     if (outcome === 'declined') console.error('[stripe-webhook] failed-payment reversal declined:', r.text);
     else console.log('[stripe-webhook] bank payment failed:', d.invoiceNumber, r.text);
+    // Alert Mike (Telegram + email). The client is NOT emailed. The usual
+    // verdict is 'already_reflected' (an unsettled debit was never recorded),
+    // so that must alert too; only a known redelivery is skipped. A failed
+    // alert is logged and never fails the webhook.
+    if (r.verdict.reason !== 'duplicate_event') {
+      const rows = await restGet(`invoices?invoice_number=eq.${encodeURIComponent(d.invoiceNumber)}&select=client_name&limit=1`);
+      const cents = sessionAmounts(obj).settleCents;
+      await notifyDeal('stripe-webhook', 'bank_payment_failed', {
+        invoice_number: d.invoiceNumber,
+        client: String((rows && rows[0] && rows[0].client_name) || obj.customer_details?.name || ''),
+        amount: cents ? String(cents / 100) : '',
+        reference: paymentReference(obj),
+        reversed: outcome === 'applied' ? 'yes' : 'no',
+        unmatched: outcome === 'declined' ? 'yes' : 'no',
+      });
+    }
     return json({ ok: outcome !== 'declined', type: 'payment_failed', verdict: r.verdict });
   }
 
