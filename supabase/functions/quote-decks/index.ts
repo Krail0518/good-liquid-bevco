@@ -46,7 +46,7 @@ import { checkRateLimit } from '../_shared/rate-limit.ts';
 import {
   deckEmail, deckSendDecision, pickSendableDeck, validEmail,
   questionnaireEmail, questionnaireSendDecision,
-  DECK_TEMPLATE, QUESTIONNAIRE_TEMPLATE, MAX_DECK_BYTES,
+  DECK_TEMPLATE, QUESTIONNAIRE_TEMPLATE, MAX_DECK_BYTES, HOSTED_DECK_URL, isHostedDeck,
 } from '../_shared/sales-deck.mjs';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
@@ -59,6 +59,22 @@ const QUESTIONNAIRE_CAP_PER_HOUR = 80;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const db = () => createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
+
+// The deck's bytes: the live website file, or an upload in the private bucket.
+async function downloadDeck(path: string): Promise<{ pdf: Uint8Array | null; error: string }> {
+  try {
+    if (isHostedDeck(path)) {
+      const r = await fetch(HOSTED_DECK_URL, { signal: AbortSignal.timeout(20000), redirect: 'error' });
+      if (!r.ok) { await r.body?.cancel(); return { pdf: null, error: 'the website answered ' + r.status }; }
+      return { pdf: new Uint8Array(await r.arrayBuffer()), error: '' };
+    }
+    const dl = await db().storage.from(BUCKET).download(path);
+    if (dl.error || !dl.data) return { pdf: null, error: dl.error?.message || 'empty' };
+    return { pdf: new Uint8Array(await dl.data.arrayBuffer()), error: '' };
+  } catch (e) {
+    return { pdf: null, error: (e as Error).message || 'download failed' };
+  }
+}
 
 function sameSecret(a: string, b: string): boolean {
   if (!a || !b) return false;
@@ -177,9 +193,9 @@ async function sendQuestionnaire(sb: ReturnType<typeof db>, deal: Deal | null, b
   const rl = await checkRateLimit('quote-decks:questionnaire', QUESTIONNAIRE_CAP_PER_HOUR, 3600, { onOutage: 'closed' });
   if (!rl.allowed) return skip(rl.outage ? 'rate counter unavailable' : 'hourly questionnaire cap reached');
 
-  const dl = await sb.storage.from(BUCKET).download(String(deck.storage_path));
-  if (dl.error || !dl.data) return jsonResponse({ ok: false, sent: false, error: 'could not download the deck PDF' }, 502);
-  const pdf = new Uint8Array(await dl.data.arrayBuffer());
+  const dl = await downloadDeck(String(deck.storage_path));
+  if (!dl.pdf) return jsonResponse({ ok: false, sent: false, error: 'could not download the deck PDF' }, 502);
+  const pdf = dl.pdf;
   if (!pdf.length || pdf.length > MAX_DECK_BYTES || new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') {
     return jsonResponse({ ok: false, sent: false, error: 'the uploaded deck is not a usable PDF' }, 502);
   }
@@ -316,9 +332,9 @@ Deno.serve(async (req: Request): Promise<Response> => {
   };
 
   // 5. The PDF.
-  const dl = await sb.storage.from(BUCKET).download(String(deck.storage_path));
-  if (dl.error || !dl.data) return fail('could not download the deck PDF (' + (dl.error?.message || 'empty') + ')');
-  const pdf = new Uint8Array(await dl.data.arrayBuffer());
+  const dl = await downloadDeck(String(deck.storage_path));
+  if (!dl.pdf) return fail('could not download the deck PDF (' + dl.error + ')');
+  const pdf = dl.pdf;
   if (!pdf.length) return fail('the uploaded deck PDF is empty');
   if (pdf.length > MAX_DECK_BYTES) return fail('the deck PDF is ' + Math.round(pdf.length / 1048576) + ' MB; Gmail cannot attach more than 15 MB. Upload a smaller PDF.');
   if (new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') return fail('the uploaded deck is not a PDF file');
