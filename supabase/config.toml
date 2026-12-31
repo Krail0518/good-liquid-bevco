@@ -95,3 +95,8 @@ verify_jwt = false
 # secret (no JWT) or by an admin; both are checked in the function body.
 [functions.quote-send]
 verify_jwt = false
+
+# Files a document on a client or deal. Called by the database with the Vault
+# held cron secret (no JWT) or by an admin; both are checked in the function body.
+[functions.crm-file-upload]
+verify_jwt = false
